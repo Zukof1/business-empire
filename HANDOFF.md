@@ -8,10 +8,10 @@ Written 27 November 2026, at the end of a long session. Check anything important
 - **Repo:** `https://github.com/Zukof1/business-empire.git`, branch `main`.
 - **Live site:** `https://business-empire-ashy.vercel.app/`. Check that it shows the latest push (the script tags should read the current `?v=` number).
 - **Committed and pushed:** items 1 to 11 below and the tax switch on Stats, to `main`. The large photo originals were left out.
-- **Awaiting a phone check:** restoring on the owner's iPhone failed because it pasted `BE1:` as `be1:`. Both are accepted from `v=23`.
+- **Confirmed on the owner's iPhone (2026-11-27):** restoring a backup code works. It first failed because the phone pasted `BE1:` as `be1:`; both are accepted from `v=23`.
 - Do not commit or push unless the owner asks; suggesting a commit early is sensible.
 - **Tests:** `node --test tests/*.test.js` gave **190 passing** (Node 24).
-- **Not done:** nothing has been tried on a real phone, and pacing has not been played through.
+- **Not done:** apart from restoring a backup, nothing has been confirmed on a real phone, and pacing has not been played through.
 
 ## What was built
 
