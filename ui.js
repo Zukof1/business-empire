@@ -158,7 +158,9 @@ const ui = {
         if (!badge) return;
 
         // The dot sits on the Vault button and covers every business that needs attention
-        const cars = window.state.hasDealerLicense ? window.state.dealerCars || [] : [];
+        // A manager looks after their own cars, so those need no attention
+        const cars = (window.state.hasDealerLicense ? window.state.dealerCars || [] : [])
+            .filter(c => !window.logic.isManagedCar(c));
         const brokenTaxi = (window.state.taxi?.cars || []).some(c => c.broken);
         const needsTenant = (window.state.rentals?.homes || []).some(h => h.applicants);
         let tone = null;
@@ -198,6 +200,18 @@ const ui = {
         return `<span class="tag ${tier.id}">${tier.label}</span>`;
     },
 
+    // Cars from before conditions existed show neither
+    renderConditionBadge(car) {
+        const condition = window.logic.getCondition(car);
+        return condition ? ` <span class="tag cond-${condition.id}">${condition.label}</span>` : '';
+    },
+
+    renderOdometer(car) {
+        return window.logic.getCondition(car)
+            ? `<p class="row between"><span class="muted">Odometer</span><strong>${this.formatKm(car.km)} km</strong></p>`
+            : '';
+    },
+
     renderCarDemand() {
         const el = this.elements;
         if (!el.carDemandList) return;
@@ -224,10 +238,13 @@ const ui = {
 
         el.auctionResultsList.innerHTML = (window.state.auctionCars || []).map((car, index) => {
             const inspectCost = window.logic.getInspectCost(car);
-            const cannotInspect = car.inspected || window.state.balance < inspectCost;
+            const almostNew = car.condition === 'new';
+            const cannotInspect = almostNew || car.inspected || window.state.balance < inspectCost;
             const cannotBuy = garageFull || window.state.balance < car.price;
-            let condition = '<span class="muted">Condition unknown</span>';
-            if (car.inspected) {
+            let condition = `<span class="muted">${car.condition ? 'May have a hidden fault' : 'Condition unknown'}</span>`;
+            if (almostNew) {
+                condition = '<strong class="text-emerald-400">Almost new: no faults</strong>';
+            } else if (car.inspected) {
                 condition = car.hasHiddenFault
                     ? `<strong class="text-red-400">Engine fault: ${this.formatMoney(window.logic.getRepairCost(car))} to repair</strong>`
                     : '<strong class="text-emerald-400">No faults found</strong>';
@@ -238,15 +255,16 @@ const ui = {
                 ${this.renderCarPhoto(car)}
                 <div class="row">
                     ${this.carTile(car)}
-                    <div class="grow"><h3>${car.name}</h3>${this.renderTierBadge(car)}</div>
+                    <div class="grow"><h3>${car.name}</h3>${this.renderTierBadge(car)}${this.renderConditionBadge(car)}</div>
                     <span class="figure">${car.haggled ? `<s>${this.formatMoney(car.value)}</s>` : ''}${this.formatMoney(car.price)}</span>
                 </div>
+                ${this.renderOdometer(car)}
                 <p class="row between"><span class="muted">Sells for today</span>
                     <strong class="text-emerald-400">about ${this.formatMoney(window.logic.getSalePrice(car))}</strong></p>
                 <p>${condition}</p>
                 <div class="trio">
                     <button id="auctionInspect-${index}" class="btn btn-sky" onclick="window.logic.inspectCar(${index})" ${cannotInspect ? 'disabled' : ''}>
-                        ${car.inspected ? 'Inspected' : `Inspect<small>${this.formatMoney(inspectCost)}</small>`}</button>
+                        ${almostNew ? 'Inspect<small>Not needed</small>' : car.inspected ? 'Inspected' : `Inspect<small>${this.formatMoney(inspectCost)}</small>`}</button>
                     <button class="btn btn-sky" onclick="window.logic.haggleCar(${index})" ${car.haggled ? 'disabled' : ''}>
                         ${car.haggled ? '10% off' : 'Haggle<small>50/50</small>'}</button>
                     <button id="auctionBuy-${index}" class="btn btn-yellow" onclick="window.logic.buyAuction(${index})" ${cannotBuy ? 'disabled' : ''}>
@@ -267,13 +285,19 @@ const ui = {
             const cost = window.logic.getRepairCost(car);
             return `
                 <p class="row text-red-400">${this.icon('alert')}<strong>Hidden engine fault. Repairs add 15 seconds.</strong></p>
+                ${window.logic.isManagedCar(car) ? '<p class="muted">Manager repairs it once you can afford it</p>' : ''}
                 <button id="repairBtn-${index}" class="btn btn-red wide" onclick="window.logic.payForRepair(${index})" ${window.state.balance < cost ? 'disabled' : ''}>
                     Pay ${this.formatMoney(cost)} for repairs</button>`;
         }
         const salePrice = window.logic.getSalePrice(car);
-        const profit = salePrice - car.buyPrice - (car.repairPaid || 0);
-        return `
-            <p class="row between"><span class="muted">Profit if sold now</span>
+        const full = window.logic.getProfit(car, salePrice);
+        const profit = full - window.logic.getCutFrom(car, full);
+        const label = car.byManager
+            ? `Your profit after the ${Math.round(window.logic.getSlotManagerCut() * 100)}% cut`
+            : 'Profit if sold now';
+        const waiting = window.logic.isManagedCar(car) ? '<p class="muted">Manager is waiting for demand to improve</p>' : '';
+        return `${waiting}
+            <p class="row between"><span class="muted">${label}</span>
                 <strong class="${profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${profit >= 0 ? '+' : '-'}${this.formatMoney(Math.abs(profit))}</strong></p>
             <button class="btn btn-green btn-big wide" onclick="window.logic.sellCar(${index})">Sell for ${this.formatMoney(salePrice)}</button>`;
     },
@@ -294,24 +318,79 @@ const ui = {
             el.buyGarageBtn.disabled = window.state.balance < expansionCost;
         }
 
+        window.logic.assignSlots();
+        const cars = window.state.dealerCars;
+        // An old save can hold more cars than slots, and every car must still be shown
+        const shown = Math.max(totalSlots, ...cars.map(car => car.slot + 1));
+
         let html = '';
-        for (let i = 0; i < totalSlots; i++) {
-            const car = window.state.dealerCars[i];
+        for (let slot = 0; slot < shown; slot++) {
+            const car = window.logic.getCarInSlot(slot);
+            html += `<h3>Slot ${slot + 1}</h3>`;
+            if (slot < totalSlots) html += this.renderSlotManager(slot);
             html += car
                 ? `<article class="card car">
                         ${this.renderCarPhoto(car)}
                         <div class="row">
                             ${this.carTile(car)}
-                            <div class="grow"><h3>${car.name}</h3>${this.renderTierBadge(car)}</div>
+                            <div class="grow"><h3>${car.name}</h3>${this.renderTierBadge(car)}${this.renderConditionBadge(car)}</div>
                             <div class="quote"><span class="muted">Paid</span><strong>${this.formatMoney(car.buyPrice)}</strong></div>
                         </div>
-                        ${this.renderCarStatus(car, i)}
+                        ${this.renderOdometer(car)}
+                        ${this.renderCarStatus(car, cars.indexOf(car))}
                     </article>`
-                : `<div class="empty">${this.icon('car')}<strong>Empty slot</strong><span>Buy a car at the auction</span></div>`;
+                : `<div class="empty">${this.icon('car')}<strong>Empty slot</strong><span>${this.getEmptySlotNote(slot)}</span></div>`;
         }
 
         el.garageSlotsContainer.innerHTML = html;
         if (this.isDealerOpen()) this.renderAuction();
+    },
+
+    getEmptySlotNote(slot) {
+        const manager = window.logic.getSlotManager(slot);
+        if (!manager?.on) return 'Buy a car at the auction';
+        if (!Object.values(manager.buys).some(Boolean)) return 'Pick a class for your manager to buy';
+        return window.logic.getWaitLeft(manager.nextLookAt, 30000)
+            ? 'Your manager is looking for a car you can afford'
+            : 'Your manager buys here';
+    },
+
+    renderSlotManager(slot) {
+        const l = window.logic;
+        const manager = l.getSlotManager(slot);
+        const cut = Math.round(l.getSlotManagerCut() * 100);
+        const tile = `<span class="tile">${this.icon('user')}</span>`;
+
+        if (!manager) {
+            return `<div class="card row">
+                ${tile}
+                <div class="grow"><h3>Hire a manager</h3><span class="muted">Works this slot only. Keeps ${cut}%.</span></div>
+                <button id="btnSlotManager-${slot}" class="btn btn-yellow" onclick="window.logic.hireSlotManager(${slot})"
+                    ${window.state.balance < l.getSlotManagerCost() ? 'disabled' : ''}>${this.formatMoney(l.getSlotManagerCost())}</button>
+            </div>`;
+        }
+
+        const classes = window.CAR_TIERS.map(tier => {
+            const on = !!manager.buys[tier.id];
+            return `<button class="btn ${on ? 'btn-yellow' : ''}" aria-pressed="${on}"
+                onclick="window.logic.toggleManagerClass(${slot}, '${tier.id}')">${tier.label}</button>`;
+        }).join('');
+        const lastSale = manager.last
+            ? `<p class="row between"><span class="muted">Last sale, your share</span>
+                    <strong class="text-emerald-400">+${this.formatMoney(manager.last.share)}</strong></p>
+               <p class="row between"><span class="muted">Manager's cut</span><strong>${this.formatMoney(manager.last.cut)}</strong></p>`
+            : '';
+
+        return `<div class="card stack">
+            <div class="row">
+                ${tile}
+                <div class="grow"><h3>Slot ${slot + 1} manager</h3><span class="muted">Keeps ${cut}% of each profit</span></div>
+                <button class="btn ${manager.on ? 'btn-yellow' : ''}" aria-label="Slot ${slot + 1} manager" aria-pressed="${manager.on}"
+                    onclick="window.logic.toggleSlotManager(${slot})">${manager.on ? 'On' : 'Off'}</button>
+            </div>
+            <div class="trio">${classes}</div>
+            ${lastSale}
+        </div>`;
     },
 
     updateCarProgressBar(index, timerText, progressPercent) {
@@ -927,9 +1006,12 @@ const ui = {
 
         if (window.state.hasDealerLicense) {
             const cars = window.state.dealerCars || [];
-            const count = status => cars.filter(c => c.status === status).length;
+            const own = cars.filter(c => !l.isManagedCar(c)); // the rest need nothing from the player
+            const count = (status, list = own) => list.filter(c => c.status === status).length;
+            const managers = Object.values(window.state.slotManagers || {}).filter(m => m.on).length;
             let status = 'Visit the auction';
-            if (count('restoring')) status = `${count('restoring')} restoring`;
+            if (count('restoring', cars)) status = `${count('restoring', cars)} restoring`;
+            if (managers) status = `${this.plural(managers, 'manager')} working`;
             if (count('ready')) status = `${count('ready')} ready to sell`;
             if (count('needs_repair')) status = `${count('needs_repair')} need repair`;
             summaries.push({
@@ -1629,8 +1711,12 @@ const ui = {
                 const buy = byId(`auctionBuy-${i}`);
                 if (buy) buy.disabled = garageFull || window.state.balance < car.price;
                 const inspect = byId(`auctionInspect-${i}`);
-                if (inspect) inspect.disabled = car.inspected || window.state.balance < l.getInspectCost(car);
+                if (inspect) inspect.disabled = car.condition === 'new' || car.inspected || window.state.balance < l.getInspectCost(car);
             });
+            for (let slot = 0; slot < l.getGarageSlots(); slot++) {
+                const hire = byId(`btnSlotManager-${slot}`);
+                if (hire) hire.disabled = window.state.balance < l.getSlotManagerCost();
+            }
 
             const auctionWait = l.getWaitLeft(window.state.nextAuctionAt, 30000);
             if (el.browseAuctionsBtn) el.browseAuctionsBtn.disabled = auctionWait > 0;

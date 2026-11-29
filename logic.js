@@ -138,6 +138,18 @@ const CAR_TIERS = [
     { id: 'classic', label: 'Classic', chance: 0.05, min: 20000, max: 50000, markup: 0.70, fault: 0.35,
       models: [['1967 Fastback', '🏎️'], ['1955 Roadster', '🚘']] }
 ];
+// `worth` multiplies the class price, and so the sale price; `fault` multiplies the class fault chance
+const CAR_CONDITIONS = [
+    { id: 'poor', label: 'Poor', chance: 0.25, worth: 0.6, fault: 2, km: [150000, 300000] },
+    { id: 'fair', label: 'Fair', chance: 0.35, worth: 0.85, fault: 1.3, km: [60000, 150000] },
+    { id: 'good', label: 'Good', chance: 0.30, worth: 1.1, fault: 0.7, km: [15000, 60000] },
+    { id: 'new', label: 'Like new', chance: 0.10, worth: 1.5, fault: 0, km: [500, 15000] }
+];
+// A manager works one garage slot, spending the player's money and keeping a cut of each profit
+const SLOT_MANAGER_COST = 5000;
+const SLOT_MANAGER_CUT = 0.25;
+const SLOT_MANAGER_SPEND_LIMIT = 0.5; // never more than this share of the player's money on one car
+const SLOT_MANAGER_LOOK_MS = 30000; // wait after finding only a car that costs too much
 const INSPECT_RATE = 0.05;
 const HAGGLE_DISCOUNT = 0.10;
 const HAGGLE_CHANCE = 0.5;
@@ -796,6 +808,7 @@ const logic = {
             window.state.totalClicks = 0;
             window.state.away = null;
             window.state.managers = {};
+            window.state.slotManagers = {};
             window.state.taxi = null;
             window.state.rentals = null;
             window.state.auctionCars = [];
@@ -933,26 +946,41 @@ const logic = {
         if (this.getWaitLeft(window.state.nextAuctionAt, AUCTION_COOLDOWN_MS, now)) return;
 
         window.state.nextAuctionAt = now + AUCTION_COOLDOWN_MS;
-        window.state.auctionCars = [];
-        for (let i = 0; i < 3; i++) {
-            const tier = this.pickCarTier();
-            const price = Math.floor(Math.random() * (tier.max - tier.min + 1)) + tier.min;
-            const [name, icon] = tier.models[Math.floor(Math.random() * tier.models.length)];
-
-            window.state.auctionCars.push({
-                id: Math.floor(Math.random() * 9000 + 1000),
-                tier: tier.id,
-                name,
-                icon,
-                value: price,
-                price,
-                inspected: false,
-                haggled: false,
-                hasHiddenFault: Math.random() < tier.fault
-            });
-        }
-
+        window.state.auctionCars = [this.rollCar(), this.rollCar(), this.rollCar()];
         this.refreshDealership();
+    },
+
+    pickCondition(roll = Math.random()) {
+        let total = 0;
+        return CAR_CONDITIONS.find(c => roll < (total += c.chance)) || CAR_CONDITIONS[CAR_CONDITIONS.length - 1];
+    },
+
+    // Cars from before conditions existed have none
+    getCondition(car) {
+        return CAR_CONDITIONS.find(c => c.id === car.condition) || null;
+    },
+
+    // The price, odometer and model of a car of this class in this condition
+    describeCar(tier, condition) {
+        const base = Math.floor(Math.random() * (tier.max - tier.min + 1)) + tier.min;
+        const [low, high] = condition.km;
+        const km = Math.round((low + Math.random() * (high - low)) / 100) * 100;
+        const [name, icon] = tier.models[Math.floor(Math.random() * tier.models.length)];
+        return { tier: tier.id, name, icon, condition: condition.id, km, value: Math.round(base * condition.worth) };
+    },
+
+    // A car for sale
+    rollCar(tier = this.pickCarTier()) {
+        const condition = this.pickCondition();
+        const car = this.describeCar(tier, condition);
+        return {
+            id: Math.floor(Math.random() * 9000 + 1000),
+            ...car,
+            price: car.value,
+            inspected: false,
+            haggled: false,
+            hasHiddenFault: Math.random() < tier.fault * condition.fault
+        };
     },
 
     // Listings saved before classes existed lack the details needed to show them
@@ -970,7 +998,7 @@ const logic = {
 
     inspectCar(index) {
         const car = window.state.auctionCars && window.state.auctionCars[index];
-        if (!car || car.inspected) return;
+        if (!car || car.inspected || car.condition === 'new') return; // almost new cars have no faults
         const cost = this.getInspectCost(car);
         if (window.state.balance < cost) return;
 
@@ -1017,18 +1045,18 @@ const logic = {
 
     buyAuction(index) {
         const car = window.state.auctionCars && window.state.auctionCars[index];
-        const slotsAvailable = this.getGarageSlots();
         if (!window.state.dealerCars) window.state.dealerCars = [];
         if (window.state.carDealership) {
             window.state.dealerCars.push(window.state.carDealership);
             window.state.carDealership = null;
         }
+        const slot = this.getFreeSlot();
 
-        if (car && window.state.balance >= car.price && window.state.dealerCars.length < slotsAvailable) {
+        if (car && window.state.balance >= car.price && slot !== null) {
             window.state.balance -= car.price;
             this.logEvent(`Bought ${car.name} for $${car.price.toLocaleString()}`, "text-amber-400");
 
-            window.state.dealerCars.push(this.makeDealerCar(car));
+            window.state.dealerCars.push({ ...this.makeDealerCar(car), slot });
 
             // Remove car from auction list
             window.state.auctionCars.splice(index, 1);
@@ -1036,22 +1064,194 @@ const logic = {
         }
     },
 
+    // ---- Garage slots and their managers ----
+
+    // Every car has a slot of its own and stays there. Cars from older saves get one here.
+    assignSlots() {
+        const cars = window.state.dealerCars || [];
+        const taken = new Set(cars.map(car => car.slot).filter(Number.isInteger));
+        let next = 0;
+        cars.forEach(car => {
+            if (Number.isInteger(car.slot)) return;
+            while (taken.has(next)) next++;
+            car.slot = next;
+            taken.add(next);
+        });
+    },
+
+    getCarInSlot(slot) {
+        this.assignSlots();
+        return (window.state.dealerCars || []).find(car => car.slot === slot) || null;
+    },
+
+    // Where a car the player buys goes, or null if the garage is full. Slots a manager is working come last.
+    getFreeSlot() {
+        if ((window.state.dealerCars || []).length >= this.getGarageSlots()) return null;
+        const free = [...Array(this.getGarageSlots()).keys()].filter(slot => !this.getCarInSlot(slot));
+        return free.find(slot => !this.getSlotManager(slot)?.on) ?? free[0] ?? null;
+    },
+
+    getSlotManager(slot) {
+        return window.state.slotManagers?.[slot] || null;
+    },
+
+    getSlotManagerCost() {
+        return SLOT_MANAGER_COST;
+    },
+
+    getSlotManagerCut() {
+        return SLOT_MANAGER_CUT;
+    },
+
+    // A car a working manager is looking after
+    isManagedCar(car) {
+        return !!(car.byManager && this.getSlotManager(car.slot)?.on);
+    },
+
+    hireSlotManager(slot) {
+        if (!window.state.hasDealerLicense || !(slot >= 0 && slot < this.getGarageSlots())) return;
+        if (this.getSlotManager(slot) || !this.spend(SLOT_MANAGER_COST)) return;
+
+        window.state.slotManagers = {
+            ...window.state.slotManagers,
+            [slot]: { on: true, buys: { common: true, rare: true, classic: false }, last: null, earned: 0, nextLookAt: 0 }
+        };
+        this.logEvent(`Hired a manager for garage slot ${slot + 1}`, "text-amber-400");
+        this.refreshDealership();
+    },
+
+    toggleSlotManager(slot) {
+        const manager = this.getSlotManager(slot);
+        if (!manager) return;
+        manager.on = !manager.on;
+        this.refreshDealership();
+    },
+
+    toggleManagerClass(slot, tierId) {
+        const manager = this.getSlotManager(slot);
+        if (!manager || !CAR_TIERS.some(t => t.id === tierId)) return;
+        manager.buys[tierId] = !manager.buys[tierId];
+        this.refreshDealership();
+    },
+
+    // Finishes restoring, then lets the managers act. Only runs while the game is open.
+    processDealer(now = Date.now()) {
+        let changed = false;
+        (window.state.dealerCars || []).forEach((car, index) => {
+            if (car.status !== 'restoring') return;
+            if (now >= car.restoreEndTime) {
+                if (car.hasHiddenFault) {
+                    car.status = 'needs_repair';
+                    this.logEvent(`Hidden fault discovered in ${car.name}!`, "text-red-400");
+                } else {
+                    car.status = 'ready';
+                }
+                changed = true;
+            } else if (window.ui?.isDealerOpen?.() && window.ui.updateCarProgressBar) {
+                const timeLeftMs = car.restoreEndTime - now;
+                const total = car.totalRestoreTimeMs || RESTORE_TIME_MS;
+                window.ui.updateCarProgressBar(index, (timeLeftMs / 1000).toFixed(1), ((total - timeLeftMs) / total) * 100);
+            }
+        });
+        if (this.processSlotManagers(now)) changed = true;
+        if (changed) window.ui?.renderGarage();
+    },
+
+    // True when a manager did something the garage screen should show
+    processSlotManagers(now) {
+        let changed = false;
+        Object.entries(window.state.slotManagers || {}).forEach(([key, manager]) => {
+            if (!manager.on) return;
+            const slot = Number(key);
+            const car = this.getCarInSlot(slot);
+            if (!car) changed = this.managerBuys(slot, manager, now) || changed;
+            else if (car.byManager) changed = this.managerHandles(car, now) || changed;
+        });
+        return changed;
+    },
+
+    managerBuys(slot, manager, now) {
+        if (slot >= this.getGarageSlots() || this.getFreeSlot() === null) return false;
+        if (this.getWaitLeft(manager.nextLookAt, SLOT_MANAGER_LOOK_MS, now)) return false;
+
+        const tiers = CAR_TIERS.filter(t => manager.buys[t.id]);
+        if (!tiers.length) return false;
+        let roll = Math.random() * tiers.reduce((total, t) => total + t.chance, 0);
+        const tier = tiers.find(t => (roll -= t.chance) < 0) || tiers[tiers.length - 1];
+        const car = this.rollCar(tier);
+
+        if (car.price > window.state.balance * SLOT_MANAGER_SPEND_LIMIT) {
+            manager.nextLookAt = now + SLOT_MANAGER_LOOK_MS;
+            return true;
+        }
+        manager.nextLookAt = 0;
+        window.state.balance -= car.price;
+        window.state.dealerCars = [...(window.state.dealerCars || []),
+            { ...this.makeDealerCar(car, now), slot, byManager: true }];
+        this.logEvent(`Slot ${slot + 1} manager bought ${car.name} for ${this.money(car.price)}`, "text-amber-400");
+        return true;
+    },
+
+    managerHandles(car, now) {
+        const index = window.state.dealerCars.indexOf(car);
+        if (car.status === 'needs_repair') {
+            if (window.state.balance < this.getRepairCost(car)) return false;
+            this.payForRepair(index, now);
+            return true;
+        }
+        if (car.status !== 'ready') return false;
+        if (this.getProfit(car, this.getSalePrice(car)) <= 0) return false; // waits for demand to improve
+
+        const { share } = this.paySale(car);
+        window.state.dealerCars.splice(index, 1);
+        this.logEvent(`Slot ${car.slot + 1} manager sold ${car.name}: you made ${this.money(share)}`, "text-emerald-400");
+        return true;
+    },
+
+    getProfit(car, price) {
+        return price - (car.buyPrice ?? this.getCarValue(car)) - (car.repairPaid || 0);
+    },
+
+    // The manager takes their cut of the profit on a car they bought, whoever presses Sell
+    getCutFrom(car, profit) {
+        return car.byManager && profit > 0 ? Math.round(profit * SLOT_MANAGER_CUT * 100) / 100 : 0;
+    },
+
+    // Pays for a car at today's price. The caller takes it out of the garage.
+    paySale(car) {
+        const price = this.getSalePrice(car);
+        const profit = this.getProfit(car, price);
+        const cut = this.getCutFrom(car, profit);
+        const share = profit - cut;
+        window.state.balance += price - cut;
+        this.recordTradeProfit(share);
+
+        const manager = this.getSlotManager(car.slot);
+        if (cut && manager) {
+            manager.last = { share, cut };
+            manager.earned += share;
+        }
+        return { price, share };
+    },
+
     // A car just bought, going into the garage to be restored
-    makeDealerCar(car) {
+    makeDealerCar(car, now = Date.now()) {
         return {
             tier: car.tier,
             name: car.name,
             icon: car.icon,
+            condition: car.condition,
+            km: car.km,
             value: car.value,
             buyPrice: car.price,
             totalRestoreTimeMs: RESTORE_TIME_MS,
-            restoreEndTime: Date.now() + RESTORE_TIME_MS,
+            restoreEndTime: now + RESTORE_TIME_MS,
             status: 'restoring',
             hasHiddenFault: car.hasHiddenFault
         };
     },
 
-    payForRepair(index) {
+    payForRepair(index, now = Date.now()) {
         if (!window.state.dealerCars || !window.state.dealerCars[index]) return;
         const car = window.state.dealerCars[index];
         const cost = this.getRepairCost(car);
@@ -1062,7 +1262,7 @@ const logic = {
 
             car.repairPaid = cost;
             car.totalRestoreTimeMs = REPAIR_TIME_EXTENSION_MS;
-            car.restoreEndTime = Date.now() + REPAIR_TIME_EXTENSION_MS;
+            car.restoreEndTime = now + REPAIR_TIME_EXTENSION_MS;
             car.status = 'restoring';
             car.hasHiddenFault = false;
 
@@ -1076,10 +1276,8 @@ const logic = {
         const car = window.state.dealerCars[index];
 
         if (car.status === 'ready') {
-            const price = this.getSalePrice(car);
-            window.state.balance += price;
+            const { price } = this.paySale(car);
             window.sound?.play('cash');
-            this.recordTradeProfit(price - (car.buyPrice ?? this.getCarValue(car)) - (car.repairPaid || 0));
             window.state.carsSold = (window.state.carsSold || 0) + 1;
             if (car.tier === 'classic') window.state.classicsSold = (window.state.classicsSold || 0) + 1;
             if (this.getDemand(car) >= 1.2) window.state.hotSales = (window.state.hotSales || 0) + 1;
@@ -1701,31 +1899,7 @@ const logic = {
                 window.ui.renderGarage();
             }
 
-            // Dealership Timer Logic
-            if (window.state.dealerCars && window.state.dealerCars.length > 0) {
-                window.state.dealerCars.forEach((car, index) => {
-                    if (car.status === 'restoring') {
-                        const now = Date.now();
-                        if (now >= car.restoreEndTime) {
-                            if (car.hasHiddenFault) {
-                                car.status = 'needs_repair';
-                                this.logEvent(`Hidden fault discovered in ${car.name}!`, "text-red-400");
-                            } else {
-                                car.status = 'ready';
-                            }
-                            if (window.ui) window.ui.renderGarage();
-                        } else {
-                            const timeLeftMs = car.restoreEndTime - now;
-                            const tTotal = car.totalRestoreTimeMs || RESTORE_TIME_MS;
-                            const progressPercent = ((tTotal - timeLeftMs) / tTotal) * 100;
-                            // Update individual progress bars via UI
-                            if (window.ui?.isDealerOpen?.() && window.ui.updateCarProgressBar) {
-                                window.ui.updateCarProgressBar(index, (timeLeftMs / 1000).toFixed(1), progressPercent);
-                            }
-                        }
-                    }
-                });
-            }
+            this.processDealer();
 
             requestAnimationFrame(loop);
         };

@@ -658,6 +658,31 @@ button:disabled {
     color: var(--warn);
 }
 
+/* Car condition: filled, so it reads apart from the class */
+.tag.cond-poor,
+.tag.cond-fair,
+.tag.cond-good,
+.tag.cond-new {
+    border-color: transparent;
+    color: #fff;
+}
+
+.tag.cond-poor {
+    background: var(--bad);
+}
+
+.tag.cond-fair {
+    background: var(--warn);
+}
+
+.tag.cond-good {
+    background: var(--good);
+}
+
+.tag.cond-new {
+    background: var(--blue);
+}
+
 .car {
     display: flex;
     flex-direction: column;

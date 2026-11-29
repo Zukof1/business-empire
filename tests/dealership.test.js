@@ -27,7 +27,8 @@ test('car class follows the 70 / 25 / 5 odds', () => {
 
 test('auction prices stay inside the range of their class', () => {
     const { state, logic } = dealer();
-    const ranges = { common: [500, 1200], rare: [3000, 8000], classic: [20000, 50000] };
+    // The class range, stretched from a poor car (x0.6) to an almost new one (x1.5)
+    const ranges = { common: [300, 1800], rare: [1800, 12000], classic: [12000, 75000] };
     for (let i = 0; i < 300; i++) {
         logic.browseAuctions(NOW + i * 30000);
         for (const car of state.auctionCars) {

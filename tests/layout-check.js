@@ -46,9 +46,17 @@
     S.badges = { villa: 'met', classic: 'claimed' };
     S.garageSlots = 3;
     S.dealerCars = [
-        { tier: 'classic', name: '1955 Roadster', icon: '🚘', value: 48000, buyPrice: 43200, status: 'ready' },
-        { tier: 'rare', name: '2015 Sports Car', icon: '🏎️', value: 7900, buyPrice: 7900, status: 'needs_repair' }
+        { slot: 0, byManager: true, tier: 'classic', name: '1955 Roadster', icon: '🚘', condition: 'new', km: 299900,
+            value: 48000, buyPrice: 43200, status: 'ready' },
+        { slot: 1, tier: 'rare', name: '2015 Sports Car', icon: '🏎️', condition: 'poor', km: 299900,
+            value: 7900, buyPrice: 7900, status: 'needs_repair' }
     ];
+    // A working manager with large figures, and two slots still offering one
+    S.slotManagers = { 0: { on: true, buys: { common: true, rare: true, classic: false },
+        last: { share: 987654321, cut: 329218107 }, earned: 987654321, nextLookAt: 0 } };
+    // Demand low enough that the manager keeps the car for the check
+    S.carDemand = { common: 0.6, rare: 0.6, classic: 0.6 };
+    S.demandNextAt = Date.now() + 60000;
     S.nextAuctionAt = 0;
     L.browseAuctions();
 
@@ -103,7 +111,8 @@
     if (!document.getElementById('businessDetail').innerText.includes('Choose Sam')) problems.push('tenants: no applicants shown');
     U.goBack(); U.goBack();
     U.showBusiness('dealer'); checkScreen('dealership', view('vault'));
-    if (!document.getElementById('marketContent').innerText.trim()) problems.push('dealership: nothing shown');
+    if (!document.getElementById('marketContent').innerText.includes('Slot 1 manager')) problems.push('dealership: no manager shown');
+    if (!document.getElementById('marketContent').innerText.includes('Odometer')) problems.push('dealership: no odometer shown');
     U.goBack();
     U.switchTab('lifestyle'); checkScreen('lifestyle', view('lifestyle'));
     U.switchTab('invest'); checkScreen('trade', view('invest'));

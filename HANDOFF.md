@@ -11,11 +11,12 @@ Written 27 November 2026, at the end of a long session. Check anything important
 - **Confirmed on the owner's iPhone (2026-11-27):** restoring a backup code works. It first failed because the phone pasted `BE1:` as `be1:`; both are accepted from `v=23`.
 - Do not commit or push unless the owner asks; suggesting a commit early is sensible.
 - **Added 2026-11-29, committed and pushed:** economy and screen fixes from the review (taps, tax, shares, trading profit, car demand, rough tenants, Prestige card, pinch zoom, reduced motion), then Goals, Empire Stars, perks and three higher ranks.
-- **Also added 2026-11-29, committed and pushed:** sound with a switch on Stats (`sound.js`), offline play (`sw.js`), and the Daily release (`daily.js`): tasks, streak, deal, Lifestyle set bonuses and achievements. Scripts were pushed at `v=28`. None of it has been tried on a real phone. After testing in a browser, unregister the service worker and clear its cache.
-- **Sound fix (2026-11-29):** the owner reported no sound on the phone. `sound.js` now restarts audio the phone reports as "interrupted", and scripts are at `v=29`. Not yet confirmed on the phone; iPhone silent mode also mutes the game.
+- **Also added 2026-11-29, committed and pushed:** sound with a switch on Stats (`sound.js`), offline play (`sw.js`), and the Daily release (`daily.js`): tasks, streak, deal, Lifestyle set bonuses and achievements. Scripts were pushed at `v=28`. After testing in a browser, unregister the service worker and clear its cache.
+- **Sound fix (2026-11-29):** the owner reported no sound on the phone. `sound.js` now restarts audio the phone reports as "interrupted", and scripts are at `v=29`. Pushed, and the owner confirmed on 2026-11-29 that sound works on their phone. iPhone silent mode also mutes the game.
+- **On branch `feat/slot-managers`, not merged or pushed (2026-11-29):** car condition, odometers and a manager for each garage slot. Scripts are at `v=30`. Checked in a desktop browser at phone sizes, not on a real phone; earnings are only roughly simulated.
 - **Long-term plan:** the owner wants weeks of play. Releases C to E are listed in `docs/superpowers/specs/2026-11-29-goals-prestige-design.md`; each needs rules and a mockup approved first.
-- **Tests:** `node --test tests/*.test.js` gave **327 passing** (Node 24).
-- **Not done:** apart from restoring a backup, nothing has been confirmed on a real phone, and pacing has not been played through.
+- **Tests:** `node --test tests/*.test.js` gave **364 passing** (Node 24).
+- **Not done:** only restoring a backup and sound have been confirmed on a real phone, and pacing has not been played through.
 
 ## What was built
 
@@ -57,7 +58,7 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 
 - `window.state` and the `state` variable in `state.js` must stay **the same object**. Load with `Object.assign`, never by replacing it.
 - Do not add script files without updating `buildBundle.js`, which lists them by name.
-- Bump the `?v=` number on the six script tags when scripts change (currently `v=29`).
+- Bump the `?v=` number on the six script tags when scripts change (currently `v=30`).
 - Ask before risky actions with `logic.ask({title, message, yes, danger}, action)`. Never call `confirm()` directly. Re-check conditions inside the action, because the game keeps running while the box is open.
 - Time rules: wall-clock timestamps for auctions, demand, shop earnings, rent and applicant waits; taxis, home wear, departures and home prices use the frame time, capped at 1 second, so they never run while the game is away.
 - Element ids are used by tests and by per-frame updates. Rename with care.
@@ -73,7 +74,7 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 | Time away | First minute at full speed, then 25%, counted up to 2 hours. Shops and older businesses, not taxis. Shown on a welcome-back screen |
 | Taxi Company | $10,000. Hatchback $4k, $15/s, 100k km; sedan $20k, $40/s, 300k km; luxury $80k, $200/s, 150k km. 12,500 km a minute. Breakdown odds per minute 20%, 5%, 10%. Repair 10% of price. 3 spaces up to 6 at $25k. Dispatcher $25k |
 | Rental Properties | $150,000, up to 4 homes. Studio $40k, $60/s; house $150k, $250/s; villa $600k, $1,100/s. Four tenant types, Low/Fair/High rent, wear and repairs, prices 80% to 125%, 10% selling fee, $100k agent. Full rules in the design document |
-| Car Dealership | $2,500 license. Common, Rare and Classic cars, inspect 5%, one 50/50 haggle for 10% off, demand 60% to 130% each minute, repair 20%, 30 second auction wait |
+| Car Dealership | $2,500 license. Common, Rare and Classic cars, inspect 5%, one 50/50 haggle for 10% off, demand 60% to 130% each minute, repair 20%, 30 second auction wait. Cars have a condition (Poor, Fair, Good, Like new: price x0.6, 0.85, 1.1, 1.5; fault chance x2, 1.3, 0.7, 0) and an odometer. Each garage slot can hire a manager: $5,000, keeps 25% of the profit on cars they buy, works only while the game is open. Full rules in `docs/superpowers/specs/2026-11-29-slot-managers-design.md` |
 | Lifestyle | 12 items in Style, Homes, Toys, Experiences; experiences repeat; kept through prestige; earns nothing |
 | Prestige | Needs $1M earned in the run and adds +10% income. All-time earnings are worth 3 × √(total ÷ $1M) Empire Stars, rounded down; a restart pays only the newly reached ones. Older saves count $1M per past Prestige |
 | Perks | Bought with stars, kept for good: Head start, Long shift, Night manager, Golden touch, Extra taxi space, Fifth home, Brand power. Prices in `PERKS`. They change the away, tap, fleet and home limits listed above. Saves from before stars get 3 per past Prestige |

@@ -9,6 +9,7 @@ const STREAK_DAYS = 7;
 const STREAK_STARS = 2;
 const DEAL_DISCOUNTS = { car: 0.25, taxi: 0.25, home: 0.2 };
 const DEAL_CLASSIC_CHANCE = 0.2; // otherwise the car is rare
+const DEAL_NEW_CHANCE = 0.25; // otherwise it is in good condition
 
 const shopsIn = state => (Array.isArray(state.businesses) ? state.businesses : []);
 const pickOne = list => list[Math.floor(Math.random() * list.length)];
@@ -248,9 +249,9 @@ Object.assign(logic, {
 
         const wanted = Math.random() < DEAL_CLASSIC_CHANCE ? 'classic' : 'rare'; // rolled once
         const tier = CAR_TIERS.find(t => t.id === wanted);
-        const value = Math.floor(Math.random() * (tier.max - tier.min + 1)) + tier.min;
-        const [name, icon] = pickOne(tier.models);
-        return { kind, tier: tier.id, name, icon, value };
+        // Never a worn car: a deal car is sold as having no fault
+        const state = Math.random() < DEAL_NEW_CHANCE ? 'new' : 'good';
+        return { kind, ...this.describeCar(tier, CAR_CONDITIONS.find(c => c.id === state)) };
     },
 
     // Today's offer with its prices, or null. `blocked` says why it cannot be bought.
@@ -288,11 +289,12 @@ Object.assign(logic, {
 
         if (offer.kind === 'car') {
             window.state.dealerCars = window.state.dealerCars || [];
+            const slot = this.getFreeSlot();
             // A deal car never has a hidden fault
-            window.state.dealerCars.push(this.makeDealerCar({
-                tier: offer.tier, name: offer.name, icon: offer.icon, value: offer.value,
-                price: offer.price, hasHiddenFault: false
-            }));
+            window.state.dealerCars.push({ ...this.makeDealerCar({
+                tier: offer.tier, name: offer.name, icon: offer.icon, condition: offer.condition, km: offer.km,
+                value: offer.value, price: offer.price, hasHiddenFault: false
+            }), slot });
         } else if (offer.kind === 'taxi') {
             this.addTaxi(offer.type);
         } else {
