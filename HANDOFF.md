@@ -10,8 +10,8 @@ Written 27 November 2026, at the end of a long session. Check anything important
 - **Committed and pushed:** items 1 to 11 below and the tax switch on Stats, to `main`. The large photo originals were left out.
 - **Confirmed on the owner's iPhone (2026-11-27):** restoring a backup code works. It first failed because the phone pasted `BE1:` as `be1:`; both are accepted from `v=23`.
 - Do not commit or push unless the owner asks; suggesting a commit early is sensible.
-- **Added 2026-11-29, committed and pushed:** economy and screen fixes from the review (taps, tax, shares, trading profit, car demand, rough tenants, Prestige card, pinch zoom, reduced motion), then Goals, Empire Stars, perks and three higher ranks. Scripts are at `v=26`.
-- **Uncommitted (2026-11-29):** sound with a switch on Stats (`sound.js`), offline play (`sw.js`), and the Daily release (`daily.js`): tasks, streak, deal, Lifestyle set bonuses and achievements. Scripts are at `v=28`. None of it has been tried on a real phone. After testing in a browser, unregister the service worker and clear its cache.
+- **Added 2026-11-29, committed and pushed:** economy and screen fixes from the review (taps, tax, shares, trading profit, car demand, rough tenants, Prestige card, pinch zoom, reduced motion), then Goals, Empire Stars, perks and three higher ranks.
+- **Also added 2026-11-29, committed and pushed:** sound with a switch on Stats (`sound.js`), offline play (`sw.js`), and the Daily release (`daily.js`): tasks, streak, deal, Lifestyle set bonuses and achievements. Scripts are at `v=28`. None of it has been tried on a real phone. After testing in a browser, unregister the service worker and clear its cache.
 - **Long-term plan:** the owner wants weeks of play. Releases C to E are listed in `docs/superpowers/specs/2026-11-29-goals-prestige-design.md`; each needs rules and a mockup approved first.
 - **Tests:** `node --test tests/*.test.js` gave **326 passing** (Node 24).
 - **Not done:** apart from restoring a backup, nothing has been confirmed on a real phone, and pacing has not been played through.
