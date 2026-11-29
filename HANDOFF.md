@@ -11,9 +11,10 @@ Written 27 November 2026, at the end of a long session. Check anything important
 - **Confirmed on the owner's iPhone (2026-11-27):** restoring a backup code works. It first failed because the phone pasted `BE1:` as `be1:`; both are accepted from `v=23`.
 - Do not commit or push unless the owner asks; suggesting a commit early is sensible.
 - **Added 2026-11-29, committed and pushed:** economy and screen fixes from the review (taps, tax, shares, trading profit, car demand, rough tenants, Prestige card, pinch zoom, reduced motion), then Goals, Empire Stars, perks and three higher ranks.
-- **Also added 2026-11-29, committed and pushed:** sound with a switch on Stats (`sound.js`), offline play (`sw.js`), and the Daily release (`daily.js`): tasks, streak, deal, Lifestyle set bonuses and achievements. Scripts are at `v=28`. None of it has been tried on a real phone. After testing in a browser, unregister the service worker and clear its cache.
+- **Also added 2026-11-29, committed and pushed:** sound with a switch on Stats (`sound.js`), offline play (`sw.js`), and the Daily release (`daily.js`): tasks, streak, deal, Lifestyle set bonuses and achievements. Scripts were pushed at `v=28`. None of it has been tried on a real phone. After testing in a browser, unregister the service worker and clear its cache.
+- **Sound fix (2026-11-29):** the owner reported no sound on the phone. `sound.js` now restarts audio the phone reports as "interrupted", and scripts are at `v=29`. Not yet confirmed on the phone; iPhone silent mode also mutes the game.
 - **Long-term plan:** the owner wants weeks of play. Releases C to E are listed in `docs/superpowers/specs/2026-11-29-goals-prestige-design.md`; each needs rules and a mockup approved first.
-- **Tests:** `node --test tests/*.test.js` gave **326 passing** (Node 24).
+- **Tests:** `node --test tests/*.test.js` gave **327 passing** (Node 24).
 - **Not done:** apart from restoring a backup, nothing has been confirmed on a real phone, and pacing has not been played through.
 
 ## What was built
@@ -56,7 +57,7 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 
 - `window.state` and the `state` variable in `state.js` must stay **the same object**. Load with `Object.assign`, never by replacing it.
 - Do not add script files without updating `buildBundle.js`, which lists them by name.
-- Bump the `?v=` number on the six script tags when scripts change (currently `v=28`).
+- Bump the `?v=` number on the six script tags when scripts change (currently `v=29`).
 - Ask before risky actions with `logic.ask({title, message, yes, danger}, action)`. Never call `confirm()` directly. Re-check conditions inside the action, because the game keeps running while the box is open.
 - Time rules: wall-clock timestamps for auctions, demand, shop earnings, rent and applicant waits; taxis, home wear, departures and home prices use the frame time, capped at 1 second, so they never run while the game is away.
 - Element ids are used by tests and by per-frame updates. Rename with care.

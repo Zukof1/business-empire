@@ -88,6 +88,20 @@ test('one sound system is reused, and a burst of the same sound plays once', () 
     assert.strictEqual(heard.notes.length, 3);
 });
 
+// An iPhone reports "interrupted" after the app has been in the background or after a call
+test('sound the phone paused is started again, whatever the phone calls the pause', () => {
+    for (const [state, restarts] of [['suspended', 1], ['interrupted', 1], ['running', 0]]) {
+        const { game, sound } = fresh();
+        speakers(game);
+        let resumed = 0;
+        sound.context = new game.window.AudioContext();
+        sound.context.state = state;
+        sound.context.resume = () => { resumed++; return Promise.resolve(); };
+        sound.play('cash');
+        assert.strictEqual(resumed, restarts, state);
+    }
+});
+
 test('nothing sounds while the game is hidden', () => {
     const { game, sound } = fresh();
     const heard = speakers(game);

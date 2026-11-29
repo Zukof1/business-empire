@@ -48,7 +48,8 @@ const sound = {
         if (!Context) return;
         // Made on first use, which is normally a tap: iPhone only allows sound that starts that way
         this.context ||= new Context();
-        if (this.context.state === 'suspended') this.context.resume()?.catch(() => {});
+        // iPhone also uses "interrupted", after the background or a call
+        if (this.context.state !== 'running') this.context.resume()?.catch(() => {});
 
         notes.forEach((pitch, i) => {
             const start = this.context.currentTime + i * seconds;
