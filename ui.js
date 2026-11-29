@@ -21,6 +21,8 @@ const ui = {
     elements: {},
     businessScreen: null, // which Vault screen is open; null is the dashboard
     tenantHomeId: null, // the home whose applicants are on show
+    perksOpen: false, // the perk shop, a screen under Stats
+    goalKey: null, // which goal card is drawn
 
     init() {
         this.cacheElements();
@@ -38,7 +40,7 @@ const ui = {
             'confirmModal', 'confirmTitle', 'confirmMessage', 'confirmYes', 'confirmNo',
             'navVault', 'navLifestyle', 'navInvest', 'navProfile', 'dealerBadge',
             'vaultView', 'lifestyleView', 'investView', 'profileView', 'lifestyleContent',
-            'workBtn', 'clickValueDisplay', 'efficiencyDisplay', 'businessesList', 'storeCountDisplay',
+            'workBtn', 'clickValueDisplay', 'businessesList', 'storeCountDisplay',
             'vaultHome', 'businessDetail', 'startBusinessBtn',
             'marketContent', 'carDemandList', 'demandTimer',
             'garageStatus', 'buyGarageBtn', 'garageSlotsContainer',
@@ -47,7 +49,8 @@ const ui = {
             'statRank', 'statTotalEarnings', 'statTotalClicks',
             'rankProgressBar', 'rankProgressText', 'prestigeBtn', 'prestigeInfo', 'hardResetBtn', 'taxBtn',
             'backupCopyBtn', 'backupRestoreBtn', 'backupModal', 'backupTitle', 'backupHint', 'backupCode',
-            'backupError', 'backupCancel', 'backupNext'
+            'backupError', 'backupCancel', 'backupNext',
+            'goalCard', 'profileHome', 'perkScreen', 'perkShopBtn', 'prestigeLoses', 'awayNote'
         ];
         this.elements = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
         this.elements.behindDialog = document.querySelectorAll('#app > header, #app > main, #app > footer, #awayModal');
@@ -82,6 +85,7 @@ const ui = {
         el.backupCancel?.addEventListener('click', () => this.closeBackup());
         el.prestigeBtn?.addEventListener('click', () => l.prestige());
         el.taxBtn?.addEventListener('click', () => l.toggleTaxes());
+        el.perkShopBtn?.addEventListener('click', () => this.showPerks());
 
         el.btnHeaderBack?.addEventListener('click', () => this.goBack());
         el.startBusinessBtn?.addEventListener('click', () => this.showBusiness('start'));
@@ -120,6 +124,9 @@ const ui = {
         el.app?.classList.remove('playing');
         el.btnHeaderBack?.classList.add('hidden');
         if (el.headerTitle) el.headerTitle.innerText = SCREEN_TITLES[tabId] || SCREEN_TITLES.vault;
+        this.perksOpen = false;
+        el.profileHome?.classList.remove('hidden');
+        el.perkScreen?.classList.add('hidden');
 
         this.updateDealerBadge();
 
@@ -556,7 +563,99 @@ const ui = {
     },
 
     goBack() {
+        if (window.state.activeTab === 'profile') return this.closePerks();
         this.showBusiness(this.businessScreen === 'tenants' ? 'rentals' : null);
+    },
+
+    // ---- Goals and perks ----
+
+    // Runs every frame. The card is rebuilt only when it changes, so a tap on it is never lost.
+    renderGoal() {
+        const card = this.elements.goalCard;
+        if (!card) return;
+        const goal = window.logic.checkGoal();
+        card.classList[goal ? 'remove' : 'add']('hidden');
+        if (!goal) return;
+
+        const key = `${goal.number}:${goal.met}`;
+        if (key !== this.goalKey) {
+            this.goalKey = key;
+            const reward = goal.stars ? `${goal.stars} Empire Stars` : this.formatMoney(goal.cash);
+            card.innerHTML = `
+                <div class="row between"><span class="muted">Next goal</span><span class="tag">${goal.number} of ${goal.total}</span></div>
+                <div class="row">
+                    <span class="tile">${this.icon('trophy')}</span>
+                    <div class="grow"><h3>${goal.name}</h3><span class="muted">Reward ${reward}</span></div>
+                    <button id="btnClaimGoal" class="btn ${goal.met ? 'btn-yellow' : ''}" onclick="window.logic.claimGoal()"
+                        ${goal.met ? '' : 'disabled'}>${goal.met ? 'Claim' : 'Not yet'}</button>
+                </div>
+                <div class="meter"><div id="goalBar"></div></div>
+                <span id="goalText" class="muted"></span>`;
+        }
+        const text = document.getElementById('goalText');
+        const count = goal.target > 1 ? `${goal.have} of ${goal.target}` : 'Not done yet';
+        if (text) text.innerText = goal.met ? 'Done' : count;
+        const bar = document.getElementById('goalBar');
+        if (bar) bar.style.width = `${Math.round(goal.have / goal.target * 100)}%`;
+    },
+
+    showPerks() {
+        const el = this.elements;
+        this.perksOpen = true;
+        el.profileHome?.classList.add('hidden');
+        el.perkScreen?.classList.remove('hidden');
+        el.app?.classList.add('playing');
+        el.btnHeaderBack?.classList.remove('hidden');
+        if (el.headerTitle) el.headerTitle.innerText = 'Perks';
+        this.renderPerks();
+        if (el.profileView) el.profileView.scrollTop = 0;
+    },
+
+    closePerks() {
+        this.switchTab('profile');
+    },
+
+    getPerkEffect(id, level) {
+        const value = window.logic.getPerkValue(id, level);
+        const percent = +(value * 100).toFixed(1);
+        return {
+            headStart: `Begin each run with ${this.formatMoney(value)}`,
+            longShift: `Time away counts up to ${value / 3600000} hours`,
+            nightManager: `Away speed ${percent}%`,
+            goldenTouch: `Taps take ${percent}% of earnings per second`,
+            taxiSpace: `Fleet limit ${value} taxis`,
+            fifthHome: `Home limit ${value}`,
+            brand: `+${percent}% income`
+        }[id];
+    },
+
+    renderPerks() {
+        const screen = this.elements.perkScreen;
+        if (!screen || !this.perksOpen) return;
+        const l = window.logic;
+        const stars = l.getStars();
+
+        const cards = window.PERKS.map(perk => {
+            const level = l.getPerkLevel(perk.id);
+            const cost = l.getPerkCost(perk.id);
+            const top = cost === null;
+            const effect = `${top ? 'Now' : 'Next'}: ${this.getPerkEffect(perk.id, top ? level : level + 1)}`;
+            const action = top
+                ? '<span class="pill pill-owned">Top level</span>'
+                : `<button id="perkBuy-${perk.id}" class="btn btn-yellow" onclick="window.logic.buyPerk('${perk.id}')"
+                        ${stars < cost ? 'disabled' : ''}>${cost}<small>${cost === 1 ? 'star' : 'stars'}</small></button>`;
+            return `<article class="card row">
+                <span class="tile">${this.icon('star')}</span>
+                <div class="grow"><h3>${perk.name}</h3><span class="muted">${effect}</span>
+                    <span class="tag">Level ${level}${perk.costs ? ` of ${perk.costs.length}` : ''}</span></div>
+                ${action}
+            </article>`;
+        }).join('');
+
+        screen.innerHTML = `
+            <div class="card row between"><span class="muted">Empire Stars</span><strong class="stat-figure">${stars}</strong></div>
+            <p class="muted">Perks are kept through every Prestige.</p>
+            ${cards}`;
     },
 
     getBusinessTitle(screen) {
@@ -1204,13 +1303,22 @@ const ui = {
             el.taxBtn.setAttribute('aria-pressed', on);
         }
 
+        if (el.perkShopBtn) el.perkShopBtn.innerText = `Perk shop (${this.plural(window.logic.getStars(), 'star')})`;
+
         if (el.prestigeBtn) {
             const remaining = window.logic.getPrestigeRemaining();
             const bonus = (prestige + 1) * 10;
+            const stars = window.logic.getStarsForRestart((window.state.lifetimeEarnings || 0) + remaining);
             el.prestigeBtn.disabled = remaining > 0;
+            const reward = `${window.logic.formatStars(stars)} and a permanent +${bonus}% income bonus.`;
+            const toStar = this.formatMoney(window.logic.getEarningsToNextStar());
             el.prestigeInfo.innerText = remaining > 0
-                ? `Earn ${this.formatMoney(remaining)} more to unlock a restart with a permanent +${bonus}% income bonus.`
-                : `Restart with a permanent +${bonus}% income bonus. You lose your money, businesses, stocks and cars.`;
+                ? `Earn ${this.formatMoney(remaining)} more to unlock a restart with ${reward}${stars ? '' : ` Earn ${toStar} for a star.`}`
+                : `Restart now for ${reward} Earn ${toStar} more for another star.`;
+            if (el.prestigeLoses) {
+                el.prestigeLoses.innerText = `${window.logic.getPrestigeLossText()} Your Lifestyle collection, stars and perks stay.`;
+                el.prestigeLoses.classList[remaining > 0 ? 'add' : 'remove']('hidden');
+            }
         }
     },
 
@@ -1235,6 +1343,11 @@ const ui = {
         }
         el.awayAmount.innerText = this.formatMoney(away.amount);
         el.awayDuration.innerText = this.formatDuration(away.ms);
+        if (el.awayNote) {
+            const percent = Math.round(window.logic.getAwayRate() * 100);
+            const hours = window.logic.getAwayCapMs() / 3600000;
+            el.awayNote.innerText = `While you are away your businesses work at ${percent}% speed, for up to ${hours} hours.`;
+        }
         el.awayModal.classList.remove('hidden');
     },
 
@@ -1251,6 +1364,7 @@ const ui = {
         if (el.passiveIncomeDisplay) el.passiveIncomeDisplay.innerText = `+${this.formatMoney(l.getPassiveIncome())} per second`;
 
         if (window.state.activeTab === 'vault') {
+            this.renderGoal();
             const businesses = Array.isArray(window.state.businesses) ? window.state.businesses : [];
             businesses.forEach((biz, idx) => {
                 markShort(byId(`bizUpgradeBtn-${idx}`), window.state.balance < l.getBusinessUpgradeCost(biz));
@@ -1312,7 +1426,6 @@ const ui = {
 
         const clickValue = l.getClickValue();
         if (el.clickValueDisplay) el.clickValueDisplay.innerText = `+${this.formatMoney(clickValue)}`;
-        if (el.efficiencyDisplay) el.efficiencyDisplay.innerText = `Efficiency: Lvl ${Math.round(clickValue / l.getPrestigeMultiplier())}`;
 
         this.updateDealerBadge();
     },

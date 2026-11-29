@@ -24,7 +24,7 @@ An empty home earns nothing. The player picks one of 3 applicants, drawn from th
 | Careful | 85% | 2% | Stays twice as long |
 | Average | 100% | 4% | None |
 | Rich but late | 130% | 4% | Each minute, 1 in 5 chance of no rent |
-| Rough | 140% | 10% | Heavy wear |
+| Rough | 140% | 20% (was 10% until 2026-11-29) | Heavy wear |
 
 Rent level can be changed at any time.
 

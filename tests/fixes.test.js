@@ -41,11 +41,10 @@ test('prestige unlocks at $1M and shows the next bonus', () => {
 test('the click value stays tidy after prestiging', () => {
     const game = createGame({ files: FULL });
     game.window.state.prestigeCount = 2;
-    const el = { clickValueDisplay: fakeElement(), efficiencyDisplay: fakeElement() };
+    const el = { clickValueDisplay: fakeElement() };
     game.window.ui.elements = el;
     game.window.ui.syncVisualsSilently();
     assert.strictEqual(el.clickValueDisplay.innerText, '+$1.20');
-    assert.strictEqual(el.efficiencyDisplay.innerText, 'Efficiency: Lvl 1');
 });
 
 test('log lines and warnings show a single dollar sign', () => {

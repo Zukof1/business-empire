@@ -37,6 +37,22 @@ window.initThreeJS = function() {
     glowMesh.position.z = -15; // behind the particles
     scene.add(glowMesh);
 
+    const resize = () => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+    };
+
+    // For players who ask for less motion: one still picture, redrawn only when the size changes
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        renderer.render(scene, camera);
+        new ResizeObserver(() => {
+            resize();
+            renderer.render(scene, camera);
+        }).observe(container);
+        return;
+    }
+
     let glowIntensity = 0;
     const bursts = [];
 
@@ -124,12 +140,7 @@ window.initThreeJS = function() {
     }
     animate();
 
-    const resizeObserver = new ResizeObserver(() => {
-        camera.aspect = container.clientWidth / container.clientHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(container.clientWidth, container.clientHeight);
-    });
-    resizeObserver.observe(container);
+    new ResizeObserver(resize).observe(container);
 };
 
 window.addEventListener('DOMContentLoaded', () => {

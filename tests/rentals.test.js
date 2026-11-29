@@ -144,7 +144,7 @@ test('condition drops only while someone lives there, faster for rough tenants',
     const { logic, homes, move } = landlord(['studio', 'studio', 'studio', 'studio']);
     ['careful', 'average', 'rough'].forEach((type, i) => move(homes()[i], type));
     logic.processRentals(MINUTE);
-    assert.deepStrictEqual(Array.from(homes(), h => Math.round(h.condition)), [98, 96, 90, 100]);
+    assert.deepStrictEqual(Array.from(homes(), h => Math.round(h.condition)), [98, 96, 80, 100]);
     for (let i = 0; i < 40; i++) logic.processRentals(MINUTE);
     assert.strictEqual(homes()[2].condition, 0);
 });

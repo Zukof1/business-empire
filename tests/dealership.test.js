@@ -97,14 +97,14 @@ test('sale price is value plus class markup, times demand', () => {
     assert.strictEqual(state.balance, 6960);
 });
 
-test('demand stays between 80% and 130% and changes once a minute', () => {
+test('demand stays between 60% and 130% and changes once a minute', () => {
     const { game, state, logic } = dealer();
     game.run('Math.random = () => 0');
     assert.strictEqual(logic.updateCarDemand(NOW), true);
-    assert.strictEqual(state.carDemand.common, 0.8);
+    assert.strictEqual(state.carDemand.common, 0.6);
     game.run('Math.random = () => 0.999999');
     assert.strictEqual(logic.updateCarDemand(NOW + 59999), false);
-    assert.strictEqual(state.carDemand.common, 0.8);
+    assert.strictEqual(state.carDemand.common, 0.6);
     assert.strictEqual(logic.updateCarDemand(NOW + 60000), true);
     assert.strictEqual(state.carDemand.classic, 1.3);
 });

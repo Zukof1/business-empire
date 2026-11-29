@@ -14,7 +14,7 @@ function running(options) {
     let time = 0;
     game.window.performance = { now: () => 0 };
     game.window.requestAnimationFrame = fn => frames.push(fn);
-    game.window.state.balance = 1000;
+    game.window.state.balance = 101000;
     game.window.logic.startGameLoop();
     const play = seconds => {
         for (let i = 0; i < seconds; i++) frames.shift()(time += 1000);
@@ -26,9 +26,9 @@ test('taxes are on to begin with and take 0.5% every minute', () => {
     const { logic, state, play } = running();
     assert.strictEqual(logic.taxesOn(), true);
     play(59);
-    assert.strictEqual(state.balance, 1000);
+    assert.strictEqual(state.balance, 101000);
     play(1);
-    assert.strictEqual(state.balance, 995);
+    assert.strictEqual(state.balance, 100995);
 });
 
 test('with taxes switched off nothing is taken', () => {
@@ -36,7 +36,7 @@ test('with taxes switched off nothing is taken', () => {
     logic.toggleTaxes();
     assert.strictEqual(logic.taxesOn(), false);
     play(180);
-    assert.strictEqual(state.balance, 1000);
+    assert.strictEqual(state.balance, 101000);
 });
 
 test('switching taxes back on starts a fresh minute', () => {
@@ -46,9 +46,9 @@ test('switching taxes back on starts a fresh minute', () => {
     play(30);
     logic.toggleTaxes();
     play(59);
-    assert.strictEqual(state.balance, 1000);
+    assert.strictEqual(state.balance, 101000);
     play(1);
-    assert.strictEqual(state.balance, 995);
+    assert.strictEqual(state.balance, 100995);
 });
 
 test('the choice is saved at once and survives a reload', () => {

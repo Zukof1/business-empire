@@ -33,7 +33,7 @@ const TENANT_TYPES = [
     { id: 'careful', label: 'Careful', pay: 0.85, wear: 2, stay: 2, lateChance: 0, note: 'Half the wear, stays twice as long' },
     { id: 'average', label: 'Average', pay: 1, wear: 4, stay: 1, lateChance: 0, note: 'No surprises' },
     { id: 'late', label: 'Rich but late', pay: 1.3, wear: 4, stay: 1, lateChance: 0.2, note: 'Pays nothing 1 minute in 5' },
-    { id: 'rough', label: 'Rough', pay: 1.4, wear: 10, stay: 1, lateChance: 0, note: 'Wears the home fast' }
+    { id: 'rough', label: 'Rough', pay: 1.4, wear: 20, stay: 1, lateChance: 0, note: 'Wears the home fast' }
 ];
 const RENT_LEVELS = [
     { id: 'low', label: 'Low', pay: 0.8, leaveChance: 0.03, waitMs: 30000 },
@@ -56,6 +56,11 @@ const REPAIR_TIME_EXTENSION_MS = 15000;
 const LICENSE_COST = 2500;
 const TAX_RATE = 0.005; // 0.5%
 const TAX_INTERVAL_MS = 60000;
+const TAX_FREE_AMOUNT = 100000; // only money above this is taxed
+
+const TAP_INCOME_SHARE = 0.05; // of what the businesses earn each second
+const DIVIDEND_RATE = 0.001; // 0.1%
+const STOCK_DELIST_AT = 0.1; // of the starting price
 
 const AWAY_GRACE_MS = 60 * 1000;
 const AWAY_CAP_MS = 2 * 60 * 60 * 1000;
@@ -64,6 +69,39 @@ const AWAY_RATE = 0.25;
 const MAX_FRAME_MS = 1000;
 
 const PRESTIGE_EARNINGS = 1000000;
+const PRESTIGE_LOSES = 'money, businesses, managers, taxis, rental homes, stocks, cars and dealer license';
+
+// Shown one at a time; each pays once ever. `count` says how far along the player is.
+const shopsOwned = state => (Array.isArray(state.businesses) ? state.businesses : []).filter(b => b.id === 'retail');
+const GOALS = [
+    { name: 'Tap 20 times', cash: 80, target: 20, count: s => s.totalClicks || 0 },
+    { name: 'Open a Retail Shop', cash: 50, target: 1, count: s => shopsOwned(s).length },
+    { name: 'Get a shop to level 3', cash: 200, target: 3, count: s => Math.max(0, ...shopsOwned(s).map(b => b.level || 1)) },
+    { name: 'Hire a shop manager', cash: 500, target: 1, count: s => Number(!!s.managers?.retail) },
+    { name: 'Own 3 shops', cash: 1000, target: 3, count: s => shopsOwned(s).length },
+    { name: 'Sell your first car', cash: 1500, target: 1, count: s => s.carsSold || 0 },
+    { name: 'Open the Taxi Company', cash: 2000, target: 1, count: s => Number(!!s.taxi) },
+    { name: 'Own 2 taxis', cash: 4000, target: 2, count: s => s.taxi?.cars.length || 0 },
+    { name: 'Hire a dispatcher', cash: 5000, target: 1, count: s => Number(!!s.taxi?.dispatcher) },
+    { name: 'Open Rental Properties', cash: 20000, target: 1, count: s => Number(!!s.rentals) },
+    { name: 'Move in your first tenant', cash: 10000, target: 1, count: s => Number(!!s.rentals?.homes.some(h => h.tenant)) },
+    { name: 'Prestige for the first time', stars: 3, target: 1, count: s => s.prestigeCount || 0 }
+];
+
+// Empire Stars: paid by each Prestige, spent on perks that last for good
+const STARS_AT_THRESHOLD = 3;
+const STARS_PER_PAST_PRESTIGE = 3; // for saves from before stars existed
+const HOUR_MS = 60 * 60 * 1000;
+// `values` start with level 0, the game without the perk. Brand power has no top level.
+const PERKS = [
+    { id: 'headStart', name: 'Head start', costs: [1, 3, 6], values: [0, 5000, 25000, 100000] },
+    { id: 'longShift', name: 'Long shift', costs: [2, 4, 6], values: [AWAY_CAP_MS, 4 * HOUR_MS, 6 * HOUR_MS, 8 * HOUR_MS] },
+    { id: 'nightManager', name: 'Night manager', costs: [3, 8], values: [AWAY_RATE, 0.35, 0.5] },
+    { id: 'goldenTouch', name: 'Golden touch', costs: [2, 5], values: [TAP_INCOME_SHARE, 0.075, 0.1] },
+    { id: 'taxiSpace', name: 'Extra taxi space', costs: [6], values: [TAXI_MAX_SPACES, TAXI_MAX_SPACES + 1] },
+    { id: 'fifthHome', name: 'Fifth home', costs: [10], values: [MAX_HOMES, MAX_HOMES + 1] },
+    { id: 'brand', name: 'Brand power', baseCost: 4, costStep: 2, step: 0.02 }
+];
 
 // Things to spend money on for fun. They earn nothing.
 const LIFESTYLE_ITEMS = [
@@ -104,7 +142,7 @@ const INSPECT_RATE = 0.05;
 const HAGGLE_DISCOUNT = 0.10;
 const HAGGLE_CHANCE = 0.5;
 const REPAIR_RATE = 0.20;
-const DEMAND_MIN = 0.8;
+const DEMAND_MIN = 0.6;
 const DEMAND_MAX = 1.3;
 const DEMAND_INTERVAL_MS = 60000;
 const AUCTION_COOLDOWN_MS = 30000;
@@ -134,7 +172,10 @@ const RANKS = [
     { from: 10000, name: 'Local Operator' },
     { from: 50000, name: 'Regional Manager' },
     { from: 250000, name: 'Elite Investor' },
-    { from: 1000000, name: 'Billionaire Tycoon' }
+    { from: 1000000, name: 'Billionaire Tycoon' },
+    { from: 10000000, name: 'Industry Giant' },
+    { from: 100000000, name: 'Global Magnate' },
+    { from: 1000000000, name: 'Empire Legend' }
 ];
 window.stockMultiplier = '1'; // '1' or 'max'
 MARKET_DATA.forEach(s => {
@@ -160,20 +201,126 @@ const logic = {
 
     getPrestigeMultiplier() {
         const count = window.state.prestigeCount || 0;
-        return 1 + (count * 0.10); // +10% per prestige
+        return 1 + (count * 0.10) + this.getPerkValue('brand'); // +10% per prestige
+    },
+
+    // ---- Goals ----
+
+    // The goal to show now, or null once all are done. Once met it stays met,
+    // so a tenant leaving or a taxi wearing out cannot take the reward away.
+    checkGoal() {
+        const done = window.state.goalsClaimed || 0;
+        const goal = GOALS[done];
+        if (!goal) return null;
+        const have = goal.count(window.state);
+        if (have >= goal.target) window.state.goalMet = true;
+        const met = !!window.state.goalMet;
+        return {
+            number: done + 1, total: GOALS.length, name: goal.name, cash: goal.cash || 0, stars: goal.stars || 0,
+            target: goal.target, have: met ? goal.target : Math.min(have, goal.target), met
+        };
+    },
+
+    claimGoal() {
+        const goal = this.checkGoal();
+        if (!goal || !goal.met) return;
+        window.state.goalsClaimed = goal.number;
+        window.state.goalMet = false;
+        if (goal.stars) window.state.stars = this.getStars() + goal.stars;
+        if (goal.cash) this.addMoney(goal.cash);
+        this.logEvent(`Goal done: ${goal.name}`, "text-emerald-400");
+        window.saveGame();
+        if (window.ui) {
+            window.ui.triggerBalancePulse('green');
+            window.ui.updateUI();
+        }
+    },
+
+    // ---- Empire Stars and perks ----
+
+    getStars() {
+        return window.state.stars ?? STARS_PER_PAST_PRESTIGE * (window.state.prestigeCount || 0);
+    },
+
+    // Earned in every run before this one. Older saves only know how often they restarted.
+    getPastEarnings() {
+        return window.state.pastEarnings ?? (window.state.prestigeCount || 0) * PRESTIGE_EARNINGS;
+    },
+
+    // Stars that a total of earnings is worth, over all runs together
+    getStarsForTotal(total) {
+        return Math.floor(STARS_AT_THRESHOLD * Math.sqrt(Math.max(0, total) / PRESTIGE_EARNINGS));
+    },
+
+    // Only what the all-time total has newly reached, so many short runs pay no more than one long one
+    getStarsForRestart(earned = window.state.lifetimeEarnings || 0) {
+        const past = this.getPastEarnings();
+        return this.getStarsForTotal(past + earned) - this.getStarsForTotal(past);
+    },
+
+    getEarningsToNextStar() {
+        const total = this.getPastEarnings() + (window.state.lifetimeEarnings || 0);
+        const next = this.getStarsForTotal(total) + 1;
+        return (next / STARS_AT_THRESHOLD) ** 2 * PRESTIGE_EARNINGS - total;
+    },
+
+    formatStars(count) {
+        return `${count} Empire ${count === 1 ? 'Star' : 'Stars'}`;
+    },
+
+    getPerk(id) {
+        return PERKS.find(perk => perk.id === id);
+    },
+
+    getPerkLevel(id) {
+        return window.state.perks?.[id] || 0;
+    },
+
+    getPerkValue(id, level = this.getPerkLevel(id)) {
+        const perk = this.getPerk(id);
+        return perk.values ? perk.values[Math.min(level, perk.values.length - 1)] : perk.step * level;
+    },
+
+    // Stars for the next level, or null when there is none
+    getPerkCost(id) {
+        const perk = this.getPerk(id);
+        if (!perk) return null;
+        const level = this.getPerkLevel(id);
+        return perk.costs ? perk.costs[level] ?? null : perk.baseCost + perk.costStep * level;
+    },
+
+    buyPerk(id) {
+        const cost = this.getPerkCost(id);
+        if (cost === null || this.getStars() < cost) return;
+        window.state.stars = this.getStars() - cost;
+        window.state.perks = { ...window.state.perks, [id]: this.getPerkLevel(id) + 1 };
+        this.logEvent(`Bought the ${this.getPerk(id).name} perk`, "text-amber-400");
+        window.saveGame();
+        if (window.ui) {
+            window.ui.renderPerks();
+            window.ui.updateUI();
+        }
+    },
+
+    getAwayCapMs() {
+        return this.getPerkValue('longShift');
+    },
+
+    getAwayRate() {
+        return this.getPerkValue('nightManager');
+    },
+
+    getMaxTaxiSpaces() {
+        return this.getPerkValue('taxiSpace');
     },
 
     getPrestigeRemaining() {
         return Math.max(0, PRESTIGE_EARNINGS - (window.state.lifetimeEarnings || 0));
     },
 
+    // The earning rate already includes the prestige bonus
     getClickValue() {
-        const businesses = Array.isArray(window.state.businesses) ? window.state.businesses : [];
-        const retailCount = businesses.filter(b => b.id === 'retail').length || window.state.retailStores || 0;
-        const totalBiz = businesses.length || window.state.retailStores || 0;
-
-        const base = Math.floor(retailCount / 10) + Math.floor(totalBiz / 5) + 1;
-        return base * this.getPrestigeMultiplier();
+        return this.getPrestigeMultiplier() + this.getPassiveIncome() * this.getPerkValue('goldenTouch');
     },
 
     getBusinessCost(id) {
@@ -338,8 +485,8 @@ const logic = {
                 else b.accumulated = (b.accumulated || 0) + perMs * gap;
             } else {
                 // Away: a short interruption is paid in full, the rest at a reduced rate up to a limit
-                const reducedMs = Math.min(gap, AWAY_CAP_MS) - AWAY_GRACE_MS;
-                awayEarned += perMs * (AWAY_GRACE_MS + reducedMs * AWAY_RATE);
+                const reducedMs = Math.min(gap, this.getAwayCapMs()) - AWAY_GRACE_MS;
+                awayEarned += perMs * (AWAY_GRACE_MS + reducedMs * this.getAwayRate());
                 longestGap = Math.max(longestGap, gap);
             }
         });
@@ -441,7 +588,7 @@ const logic = {
             const range = s.maxVol - s.minVol;
             const change = Math.random() * range + s.minVol;
             const oldPrice = stockPrices[s.id];
-            stockPrices[s.id] = Math.max(1, oldPrice * (1 + change));
+            stockPrices[s.id] = oldPrice * (1 + change);
 
             if (stockPrices[s.id] > oldPrice) stockHistory[s.id] = 1;
             else if (stockPrices[s.id] < oldPrice) stockHistory[s.id] = -1;
@@ -450,7 +597,23 @@ const logic = {
             const trail = stockTrails[s.id];
             trail.push(stockPrices[s.id]);
             if (trail.length > PRICE_TRAIL_LENGTH) trail.splice(0, trail.length - PRICE_TRAIL_LENGTH);
+
+            if (stockPrices[s.id] < s.basePrice * STOCK_DELIST_AT) this.relistStock(s);
         });
+    },
+
+    // A price with a floor could not lose, so a collapsed share is sold off and listed afresh
+    relistStock(stock) {
+        if (window.state.portfolio?.[stock.id]) {
+            this.sellStock(stock.id, 'max');
+            const message = `${stock.name} collapsed. Your shares were sold.`;
+            this.logEvent(message, "text-red-400");
+            window.ui?.showToast(message);
+        }
+        stockPrices[stock.id] = stock.basePrice;
+        stockHistory[stock.id] = 0;
+        // Updated in place so the rest of the game keeps seeing the same list
+        stockTrails[stock.id].splice(0, Infinity, stock.basePrice);
     },
 
     getPriceChange(id) {
@@ -506,6 +669,8 @@ const logic = {
         // Calculate average price before selling to correctly adjust totalSpent
         const avgPrice = port.totalSpent / port.shares;
 
+        this.recordTradeProfit(returns - avgPrice * sellAmount);
+
         // Decrement shares
         port.shares -= sellAmount;
         port.totalSpent -= (avgPrice * sellAmount); // Reduce totalSpent proportionally
@@ -533,6 +698,21 @@ const logic = {
                 window.threeEffects.triggerClickPulse(e.clientX, e.clientY);
             }
         }
+    },
+
+    // Profit from trading counts as earnings. Losses must be won back first,
+    // so buying and selling over and over cannot farm Prestige.
+    recordTradeProfit(profit) {
+        window.state.tradeProfit = (window.state.tradeProfit || 0) + profit;
+        const uncounted = window.state.tradeProfit - (window.state.tradeCounted || 0);
+        if (uncounted <= 0) return;
+        window.state.tradeCounted = window.state.tradeProfit;
+        window.state.lifetimeEarnings += uncounted;
+        this.updateRank();
+    },
+
+    getPrestigeLossText() {
+        return `You lose your ${PRESTIGE_LOSES}.`;
     },
 
     addMoney(amount) {
@@ -572,14 +752,17 @@ const logic = {
         if (this.getPrestigeRemaining() > 0) return;
         this.ask({
             title: 'Prestige?',
-            message: 'You lose your money, businesses, managers, taxis, rental homes, stocks, cars and dealer license. '
-                + 'Your Lifestyle collection stays, and you get an extra permanent +10% income bonus.',
+            message: `${this.getPrestigeLossText()} Your Lifestyle collection, stars and perks stay. `
+                + `You get ${this.formatStars(this.getStarsForRestart())} and an extra permanent +10% income bonus.`,
             yes: 'Prestige',
             danger: true
         }, () => {
             if (this.getPrestigeRemaining() > 0) return;
+            // Counted before the Prestige number rises and the earnings are cleared
+            window.state.stars = this.getStars() + this.getStarsForRestart();
+            window.state.pastEarnings = this.getPastEarnings() + window.state.lifetimeEarnings;
             window.state.prestigeCount = (window.state.prestigeCount || 0) + 1;
-            window.state.balance = 0;
+            window.state.balance = this.getPerkValue('headStart');
             window.state.businesses = [];
             window.state.retailStores = 0;
             window.state.portfolio = {};
@@ -587,6 +770,8 @@ const logic = {
             window.state.carDealership = null;
             window.state.hasDealerLicense = false;
             window.state.lifetimeEarnings = 0;
+            window.state.tradeProfit = 0;
+            window.state.tradeCounted = 0;
             window.state.totalClicks = 0;
             window.state.away = null;
             window.state.managers = {};
@@ -867,6 +1052,8 @@ const logic = {
         if (car.status === 'ready') {
             const price = this.getSalePrice(car);
             window.state.balance += price;
+            this.recordTradeProfit(price - (car.buyPrice ?? this.getCarValue(car)) - (car.repairPaid || 0));
+            window.state.carsSold = (window.state.carsSold || 0) + 1;
             this.logEvent(`Sold ${car.name} for $${price.toLocaleString()}`, "text-emerald-400");
 
             window.state.dealerCars.splice(index, 1);
@@ -1022,7 +1209,7 @@ const logic = {
     },
 
     canExpandFleet() {
-        return !!window.state.taxi && window.state.taxi.spaces < TAXI_MAX_SPACES;
+        return !!window.state.taxi && window.state.taxi.spaces < this.getMaxTaxiSpaces();
     },
 
     expandTaxiFleet() {
@@ -1081,7 +1268,7 @@ const logic = {
     },
 
     getMaxHomes() {
-        return MAX_HOMES;
+        return this.getPerkValue('fifthHome');
     },
 
     openRentals() {
@@ -1103,7 +1290,7 @@ const logic = {
 
     buyHome(typeId) {
         const rentals = window.state.rentals;
-        if (!rentals || !this.getHomeType(typeId) || rentals.homes.length >= MAX_HOMES) return;
+        if (!rentals || !this.getHomeType(typeId) || rentals.homes.length >= this.getMaxHomes()) return;
         if (!this.spend(this.getHomePrice(typeId))) return;
 
         rentals.homes.push({
@@ -1187,8 +1374,8 @@ const logic = {
             if (rentals.agent) result.managed = earned;
             else rentals.rent += earned;
         } else {
-            const reducedMs = Math.min(gap, AWAY_CAP_MS) - AWAY_GRACE_MS;
-            result.away = this.getAwayRentRate() * (AWAY_GRACE_MS + reducedMs * AWAY_RATE) / 1000;
+            const reducedMs = Math.min(gap, this.getAwayCapMs()) - AWAY_GRACE_MS;
+            result.away = this.getAwayRentRate() * (AWAY_GRACE_MS + reducedMs * this.getAwayRate()) / 1000;
             if (result.away > 0) result.gap = gap;
         }
         return result;
@@ -1403,14 +1590,11 @@ const logic = {
             timeSinceLastTax = this.taxesOn() ? timeSinceLastTax + deltaTime : 0;
             if (timeSinceLastTax >= TAX_INTERVAL_MS) {
                 timeSinceLastTax = 0;
-                if (window.state.balance > 0) {
-                    const tax = window.state.balance * TAX_RATE;
+                const taxable = window.state.balance - TAX_FREE_AMOUNT;
+                if (taxable > 0) {
+                    const tax = taxable * TAX_RATE;
                     window.state.balance -= tax;
-                    this.logEvent(`Operations Tax Paid: $${tax.toFixed(2)}`, "text-red-400");
-                    if (window.ui) {
-                        window.ui.showToast(`Tax Paid: -$${tax.toFixed(2)}`);
-                        window.ui.triggerBalancePulse('red');
-                    }
+                    this.logEvent(`Tax paid: ${this.money(tax)}`, "text-red-400");
                 }
             }
 
@@ -1428,7 +1612,7 @@ const logic = {
                 timeSinceLastDividend -= DIVIDEND_INTERVAL_MS;
                 const portValue = this.getPortfolioValue();
                 if (portValue > 0) {
-                    const div = portValue * 0.005; // 0.5%
+                    const div = portValue * DIVIDEND_RATE;
                     this.addMoney(div);
                     this.logEvent(`Stock Dividend Paid: $${div.toFixed(2)}`, "text-emerald-400");
                     if (window.ui) {
@@ -1442,6 +1626,7 @@ const logic = {
             this.processBusinessIncome();
             this.processTaxi(deltaTime);
             this.processRentals(deltaTime);
+            this.checkGoal();
 
             // Sync visual progress bars for businesses that produce income
             const incomePerSecond = this.getPassiveIncome();
@@ -1502,6 +1687,7 @@ window.BUSINESS_DATA = BUSINESS_DATA;
 window.MARKET_DATA = MARKET_DATA;
 window.CAR_TIERS = CAR_TIERS;
 window.TAXI_CARS = TAXI_CARS;
+window.PERKS = PERKS;
 window.HOME_TYPES = HOME_TYPES;
 window.TENANT_TYPES = TENANT_TYPES;
 window.RENT_LEVELS = RENT_LEVELS;

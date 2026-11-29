@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#e6f4fc">
     <title>Business Empire: Banking</title>
     <!-- Home Screen app -->
@@ -40,6 +40,7 @@
         <symbol id="i-boat" viewBox="0 0 24 24"><path d="M3 15h18l-3 5H6zM7 15V9h8l3 6M11 9V4M3 22c2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0 2-1.500 4-1.500 6 0" /></symbol>
         <symbol id="i-plane" viewBox="0 0 24 24"><path d="M10.500 3.500c1-1.500 3-1.500 3 .5v5l7.500 4.500v2.500l-7.500-2v4.500l2.500 2v1.500l-4-1-4 1v-1.500l2.500-2V14L3 16v-2.500L10.500 9z" /></symbol>
         <symbol id="i-party" viewBox="0 0 24 24"><path d="M3 21l5-13 8 8zM14 4v2M19 5l-2 2M20 11h-2M13 10c1-3 3-4 5-3" /></symbol>
+        <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.8 5.700 6.200.9-4.500 4.400 1 6.200-5.500-2.900-5.500 2.900 1-6.200L3 9.600l6.200-.9z" /></symbol>
         <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" /></symbol>
         <symbol id="i-gem" viewBox="0 0 24 24"><path d="M6 4h12l3 5-9 11L3 9zM3 9h18M9 4L8 9l4 11 4-11-1-5" /></symbol>
         <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 01-8 0zM8 6H4c0 3 1.500 4.500 4 5M16 6h4c0 3-1.500 4.500-4 5M12 14v4M8 21h8M9.500 21l.8-3h3.4l.8 3" /></symbol>
@@ -82,8 +83,10 @@
             <div id="vaultHome" class="stack">
             <button id="workBtn" class="btn btn-yellow btn-tap">
                 <span class="tap-main">Tap to earn <span id="clickValueDisplay">+$1.00</span></span>
-                <span class="tap-sub" id="efficiencyDisplay">Efficiency: Lvl 1</span>
+                <span class="tap-sub">Grows as your businesses earn</span>
             </button>
+
+            <div id="goalCard" class="card stack hidden"></div>
 
             <button id="startBusinessBtn" class="btn btn-yellow btn-big wide">
                 <span class="row"><svg class="icon"><use href="#i-plus" /></svg>Start a business</span>
@@ -150,6 +153,7 @@
 
         <!-- Stats -->
         <main id="profileView" class="view hidden">
+            <div id="profileHome" class="stack">
             <div class="card rank-card">
                 <span class="badge-icon badge-yellow"><svg class="icon"><use href="#i-trophy" /></svg></span>
                 <h2 id="statRank">Novice Hustler</h2>
@@ -169,7 +173,7 @@
             </div>
 
             <div class="card row between">
-                <div class="grow"><h3>Taxes</h3><span class="muted">0.5% of your money, every minute</span></div>
+                <div class="grow"><h3>Taxes</h3><span class="muted">0.5% a minute on money above $100,000</span></div>
                 <button id="taxBtn" class="btn btn-yellow" aria-label="Taxes" aria-pressed="true">On</button>
             </div>
 
@@ -182,10 +186,15 @@
             <div id="prestigeContainer" class="card prestige">
                 <h2>Prestige</h2>
                 <p id="prestigeInfo"></p>
+                <button id="perkShopBtn" class="btn btn-wide">Perk shop</button>
+                <p id="prestigeLoses" class="hidden"></p>
                 <button id="prestigeBtn" class="btn btn-wide">Prestige</button>
             </div>
 
             <button id="hardResetBtn" class="btn btn-danger-text">Reset all progress</button>
+            </div>
+
+            <div id="perkScreen" class="stack hidden"></div>
         </main>
 
         <!-- Welcome back -->
@@ -195,7 +204,7 @@
                 <h2 id="awayTitle">Welcome back</h2>
                 <p id="awayAmount" class="away-figure"></p>
                 <p>earned while you were away for <strong id="awayDuration"></strong></p>
-                <p class="away-note">While you are away your businesses work at 25% speed, for up to 2 hours.</p>
+                <p id="awayNote" class="away-note">While you are away your businesses work at 25% speed, for up to 2 hours.</p>
                 <button id="awayCollectBtn" class="btn btn-yellow btn-big wide">Collect</button>
             </div>
         </div>
@@ -249,10 +258,10 @@
     </div>
 
     <!-- Script Imports -->
-    <script src="state.js?v=23"></script>
-    <script src="logic.js?v=23"></script>
-    <script src="ui.js?v=23"></script>
-    <script src="threeRender.js?v=23"></script>
+    <script src="state.js?v=26"></script>
+    <script src="logic.js?v=26"></script>
+    <script src="ui.js?v=26"></script>
+    <script src="threeRender.js?v=26"></script>
     <script>
         window.addEventListener('DOMContentLoaded', () => {
             window.loadGame();

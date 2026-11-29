@@ -50,7 +50,7 @@ test('rank progress measures the way from this rank to the next', () => {
 
 test('the top rank has nothing left to reach', () => {
     const game = createGame();
-    game.window.state.lifetimeEarnings = 5_000_000;
+    game.window.state.lifetimeEarnings = 5_000_000_000;
     const progress = game.window.logic.getRankProgress();
     assert.strictEqual(progress.next, null);
     assert.strictEqual(progress.progress, 1);

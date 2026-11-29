@@ -28,6 +28,13 @@
         ] };
     S.away = null;
     S.managers = {};
+    // The goal with the longest card, ready to claim, and a Prestige that is open
+    S.goalsClaimed = 11;
+    S.goalMet = true;
+    S.prestigeCount = 12;
+    S.lifetimeEarnings = 987654321;
+    S.stars = 987;
+    S.perks = { fifthHome: 1, brand: 24 };
     S.garageSlots = 3;
     S.dealerCars = [
         { tier: 'classic', name: '1955 Roadster', icon: '🚘', value: 48000, buyPrice: 43200, status: 'ready' },
@@ -73,7 +80,7 @@
     U.switchTab('vault'); U.updateUI();
     checkScreen('welcome back', document.getElementById('awayModal'), ['awayCollectBtn']);
     S.away = null; U.updateUI();
-    checkScreen('vault', view('vault'), ['workBtn', 'startBusinessBtn']);
+    checkScreen('vault', view('vault'), ['workBtn', 'btnClaimGoal', 'startBusinessBtn']);
     ['start', 'retail', 'taxi', 'rentals'].forEach(name => {
         U.showBusiness(name);
         checkScreen(`${name} business`, view('vault'));
@@ -89,6 +96,13 @@
     U.switchTab('lifestyle'); checkScreen('lifestyle', view('lifestyle'));
     U.switchTab('invest'); checkScreen('trade', view('invest'));
     U.switchTab('profile'); checkScreen('stats', view('profile'));
+    U.showPerks();
+    checkScreen('perk shop', view('profile'));
+    if (!document.getElementById('perkScreen').innerText.includes('Brand power')) problems.push('perk shop: nothing shown');
+    U.goBack();
+    L.prestige(); // asks first
+    checkScreen('prestige question', document.getElementById('confirmModal'), ['confirmYes', 'confirmNo']);
+    U.answer(false);
     U.openBackup('restore');
     checkScreen('restore box', document.getElementById('backupModal'), ['backupCancel', 'backupNext']);
     U.closeBackup();

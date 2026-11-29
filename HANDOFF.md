@@ -10,7 +10,9 @@ Written 27 November 2026, at the end of a long session. Check anything important
 - **Committed and pushed:** items 1 to 11 below and the tax switch on Stats, to `main`. The large photo originals were left out.
 - **Confirmed on the owner's iPhone (2026-11-27):** restoring a backup code works. It first failed because the phone pasted `BE1:` as `be1:`; both are accepted from `v=23`.
 - Do not commit or push unless the owner asks; suggesting a commit early is sensible.
-- **Tests:** `node --test tests/*.test.js` gave **190 passing** (Node 24).
+- **Uncommitted (2026-11-29):** economy and screen fixes from the review (taps, tax, shares, trading profit, car demand, rough tenants, Prestige card, pinch zoom, reduced motion), then Goals, Empire Stars, perks and three higher ranks. Scripts are at `v=26`.
+- **Long-term plan:** the owner wants weeks of play. Releases B to E are listed in `docs/superpowers/specs/2026-11-29-goals-prestige-design.md`; each needs rules and a mockup approved first.
+- **Tests:** `node --test tests/*.test.js` gave **253 passing** (Node 24).
 - **Not done:** apart from restoring a backup, nothing has been confirmed on a real phone, and pacing has not been played through.
 
 ## What was built
@@ -50,7 +52,7 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 
 - `window.state` and the `state` variable in `state.js` must stay **the same object**. Load with `Object.assign`, never by replacing it.
 - Do not add script files without updating `buildBundle.js`, which lists them by name.
-- Bump the `?v=` number on the four script tags when scripts change (currently `v=23`).
+- Bump the `?v=` number on the four script tags when scripts change (currently `v=26`).
 - Ask before risky actions with `logic.ask({title, message, yes, danger}, action)`. Never call `confirm()` directly. Re-check conditions inside the action, because the game keeps running while the box is open.
 - Time rules: wall-clock timestamps for auctions, demand, shop earnings, rent and applicant waits; taxis, home wear, departures and home prices use the frame time, capped at 1 second, so they never run while the game is away.
 - Element ids are used by tests and by per-frame updates. Rename with care.
@@ -66,11 +68,17 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 | Time away | First minute at full speed, then 25%, counted up to 2 hours. Shops and older businesses, not taxis. Shown on a welcome-back screen |
 | Taxi Company | $10,000. Hatchback $4k, $15/s, 100k km; sedan $20k, $40/s, 300k km; luxury $80k, $200/s, 150k km. 12,500 km a minute. Breakdown odds per minute 20%, 5%, 10%. Repair 10% of price. 3 spaces up to 6 at $25k. Dispatcher $25k |
 | Rental Properties | $150,000, up to 4 homes. Studio $40k, $60/s; house $150k, $250/s; villa $600k, $1,100/s. Four tenant types, Low/Fair/High rent, wear and repairs, prices 80% to 125%, 10% selling fee, $100k agent. Full rules in the design document |
-| Car Dealership | $2,500 license. Common, Rare and Classic cars, inspect 5%, one 50/50 haggle for 10% off, demand 80% to 130% each minute, repair 20%, 30 second auction wait |
+| Car Dealership | $2,500 license. Common, Rare and Classic cars, inspect 5%, one 50/50 haggle for 10% off, demand 60% to 130% each minute, repair 20%, 30 second auction wait |
 | Lifestyle | 12 items in Style, Homes, Toys, Experiences; experiences repeat; kept through prestige; earns nothing |
-| Prestige | Needs $1M lifetime earnings, adds +10% income |
+| Prestige | Needs $1M earned in the run and adds +10% income. All-time earnings are worth 3 × √(total ÷ $1M) Empire Stars, rounded down; a restart pays only the newly reached ones. Older saves count $1M per past Prestige |
+| Perks | Bought with stars, kept for good: Head start, Long shift, Night manager, Golden touch, Extra taxi space, Fifth home, Brand power. Prices in `PERKS`. They change the away, tap, fleet and home limits listed above. Saves from before stars get 3 per past Prestige |
+| Goals | 12, one at a time on the Vault, each paid once ever. Car sales are counted only from this version on |
+| Ranks | Up to $1M as before, then $10M, $100M and $1B |
 | Backup | A `BE1:` code holding the whole save. Restoring asks first, pays nothing for the time since, and refuses codes containing markup |
-| Taxes | 0.5% of the balance each minute of play. A switch on Stats turns them off; on by default, kept through prestige |
+| Taxes | 0.5% a minute of play, only on money above $100,000. No pop-up. A switch on Stats turns them off; on by default, kept through prestige |
+| Tapping | $1 plus 5% of the per-second earnings; the Prestige bonus counts once |
+| Shares | Dividends 0.1% every 2 minutes. A share under 10% of its starting price is sold at that price and listed afresh |
+| Trading profit | Profit from cars and shares counts towards rank and Prestige; earlier losses must be won back first. Home sales do not count |
 
 Exact values are the constants at the top of `logic.js`.
 
@@ -93,8 +101,7 @@ The owner makes them in Gemini from prompts we write and saves them under the na
 
 ## Open issues
 
-- A dealership car with no fault always sells at a profit, even at the lowest demand. Lowering minimum demand to 60% was suggested and not answered.
-- The Prestige card on Stats says you lose "money, businesses, stocks and cars"; it leaves out taxis, rental homes and more. The confirm box lists them correctly.
+- A patient seller can still always profit on a faultless car by waiting for good demand; a quick sale can now lose.
 - `run.bat` opens a missing `expo-app` folder. The owner chose to leave it. `hustler-empire` next door is a separate app.
 - `buildBundle.js` embeds only the PNGs at the top of `Assets/`, so car and Lifestyle photos would be missing from a bundle.
 - Several generated pictures closely resemble real products (cars, watches). Matters if the game is sold.
