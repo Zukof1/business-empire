@@ -14,8 +14,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=Baloo+2:wght@500;600;700&display=swap">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=Baloo+2:wght@500;600;700&display=swap" crossorigin="anonymous">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous" defer></script>
     <link rel="stylesheet" href="styles.css">
 </head>
 
@@ -92,6 +92,8 @@
                 <span class="row"><svg class="icon"><use href="#i-plus" /></svg>Start a business</span>
             </button>
 
+            <button id="todayCard" class="btn summary hidden"></button>
+
             <section class="stack">
                 <div class="section-head">
                     <h2>Your businesses</h2>
@@ -161,6 +163,8 @@
                 <p id="rankProgressText" class="note"></p>
             </div>
 
+            <button id="badgesBtn" class="btn btn-yellow btn-big wide">Achievements</button>
+
             <div class="duo">
                 <div class="card">
                     <span class="muted">Total earned</span>
@@ -175,6 +179,11 @@
             <div class="card row between">
                 <div class="grow"><h3>Taxes</h3><span class="muted">0.5% a minute on money above $100,000</span></div>
                 <button id="taxBtn" class="btn btn-yellow" aria-label="Taxes" aria-pressed="true">On</button>
+            </div>
+
+            <div class="card row between">
+                <div class="grow"><h3>Sound</h3><span class="muted">Taps, money and warnings</span></div>
+                <button id="soundBtn" class="btn btn-yellow" aria-label="Sound" aria-pressed="true">On</button>
             </div>
 
             <div class="card stack">
@@ -195,6 +204,7 @@
             </div>
 
             <div id="perkScreen" class="stack hidden"></div>
+            <div id="badgeScreen" class="stack hidden"></div>
         </main>
 
         <!-- Welcome back -->
@@ -258,16 +268,20 @@
     </div>
 
     <!-- Script Imports -->
-    <script src="state.js?v=26"></script>
-    <script src="logic.js?v=26"></script>
-    <script src="ui.js?v=26"></script>
-    <script src="threeRender.js?v=26"></script>
+    <script src="state.js?v=28"></script>
+    <script src="logic.js?v=28"></script>
+    <script src="daily.js?v=28"></script>
+    <script src="sound.js?v=28"></script>
+    <script src="ui.js?v=28"></script>
+    <script src="threeRender.js?v=28"></script>
     <script>
         window.addEventListener('DOMContentLoaded', () => {
             window.loadGame();
             if (window.ui) window.ui.init();
             if (window.logic) window.logic.startGameLoop();
             window.startAutosave();
+            // Lets the game open without a connection. It plays the same if this is refused.
+            window.navigator.serviceWorker?.register('sw.js').catch(() => {});
         });
     </script>
 </body>

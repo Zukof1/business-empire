@@ -15,7 +15,7 @@ const stylesCss = fs.readFileSync('styles.css', 'utf8');
 indexHtml = indexHtml.replace('<link rel="stylesheet" href="styles.css">', `<style>${stylesCss}</style>`);
 
 // Replace scripts one by one
-['state.js', 'logic.js', 'ui.js', 'threeRender.js'].forEach(scriptName => {
+['state.js', 'logic.js', 'daily.js', 'sound.js', 'ui.js', 'threeRender.js'].forEach(scriptName => {
     // Escape script name for regex
     const escapeRegex = (string) => string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const escapedName = escapeRegex(scriptName);

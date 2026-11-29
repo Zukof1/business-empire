@@ -11,8 +11,9 @@ Written 27 November 2026, at the end of a long session. Check anything important
 - **Confirmed on the owner's iPhone (2026-11-27):** restoring a backup code works. It first failed because the phone pasted `BE1:` as `be1:`; both are accepted from `v=23`.
 - Do not commit or push unless the owner asks; suggesting a commit early is sensible.
 - **Added 2026-11-29, committed and pushed:** economy and screen fixes from the review (taps, tax, shares, trading profit, car demand, rough tenants, Prestige card, pinch zoom, reduced motion), then Goals, Empire Stars, perks and three higher ranks. Scripts are at `v=26`.
-- **Long-term plan:** the owner wants weeks of play. Releases B to E are listed in `docs/superpowers/specs/2026-11-29-goals-prestige-design.md`; each needs rules and a mockup approved first.
-- **Tests:** `node --test tests/*.test.js` gave **253 passing** (Node 24).
+- **Uncommitted (2026-11-29):** sound with a switch on Stats (`sound.js`), offline play (`sw.js`), and the Daily release (`daily.js`): tasks, streak, deal, Lifestyle set bonuses and achievements. Scripts are at `v=28`. None of it has been tried on a real phone. After testing in a browser, unregister the service worker and clear its cache.
+- **Long-term plan:** the owner wants weeks of play. Releases C to E are listed in `docs/superpowers/specs/2026-11-29-goals-prestige-design.md`; each needs rules and a mockup approved first.
+- **Tests:** `node --test tests/*.test.js` gave **326 passing** (Node 24).
 - **Not done:** apart from restoring a backup, nothing has been confirmed on a real phone, and pacing has not been played through.
 
 ## What was built
@@ -41,6 +42,9 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 | `logic.js` | Rules and constants (constants are at the top) |
 | `ui.js` | Rendering, navigation, confirm box |
 | `threeRender.js` | Gold particle background |
+| `sound.js` | Sounds made in the browser, and the buzz |
+| `sw.js` | Offline copy of the game, network first |
+| `daily.js` | Daily tasks, streak, deal, set bonuses and achievements; adds to `logic`. The test harness loads it with `logic.js` |
 | `tests/harness.js` | Loads the game scripts into a Node `vm` context with a small browser stand-in |
 | `tests/layout-check.js` | Browser layout check |
 | `.vercelignore` | Notes and tests kept off the live site |
@@ -52,7 +56,7 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 
 - `window.state` and the `state` variable in `state.js` must stay **the same object**. Load with `Object.assign`, never by replacing it.
 - Do not add script files without updating `buildBundle.js`, which lists them by name.
-- Bump the `?v=` number on the four script tags when scripts change (currently `v=26`).
+- Bump the `?v=` number on the six script tags when scripts change (currently `v=28`).
 - Ask before risky actions with `logic.ask({title, message, yes, danger}, action)`. Never call `confirm()` directly. Re-check conditions inside the action, because the game keeps running while the box is open.
 - Time rules: wall-clock timestamps for auctions, demand, shop earnings, rent and applicant waits; taxis, home wear, departures and home prices use the frame time, capped at 1 second, so they never run while the game is away.
 - Element ids are used by tests and by per-frame updates. Rename with care.
@@ -74,6 +78,9 @@ Designs and plans for items 2, 3, 5, 6 and 9 are in `docs/superpowers/specs/` an
 | Perks | Bought with stars, kept for good: Head start, Long shift, Night manager, Golden touch, Extra taxi space, Fifth home, Brand power. Prices in `PERKS`. They change the away, tap, fleet and home limits listed above. Saves from before stars get 3 per past Prestige |
 | Goals | 12, one at a time on the Vault, each paid once ever. Car sales are counted only from this version on |
 | Ranks | Up to $1M as before, then $10M, $100M and $1B |
+| Daily | Starts with the first business. 3 tasks, each paying 3 minutes of earnings (at least $200); claiming all adds a streak day; every 7th pays 2 stars. One deal a day. Setting the clock back unlocks nothing |
+| Lifestyle sets | Style: taps +25%. Homes: rent +5%. Toys: away speed +5 points. Experiences: income +2% |
+| Achievements | 16, each paying 1 star once. List in `BADGES` in `daily.js` |
 | Backup | A `BE1:` code holding the whole save. Restoring asks first, pays nothing for the time since, and refuses codes containing markup |
 | Taxes | 0.5% a minute of play, only on money above $100,000. No pop-up. A switch on Stats turns them off; on by default, kept through prestige |
 | Tapping | $1 plus 5% of the per-second earnings; the Prestige bonus counts once |
@@ -107,7 +114,7 @@ The owner makes them in Gemini from prompts we write and saves them under the na
 - Several generated pictures closely resemble real products (cars, watches). Matters if the game is sold.
 - No `.gitignore`, and `node_modules` is committed. Decide whether the large photo originals belong in a commit.
 - `README.md`, `test_biz.js` and `test_biz2.js` are out of date.
-- The page needs the internet for Three.js and fonts.
+- Offline play needs one online visit first. Photos are kept only once they have been seen.
 
 ## GitHub access
 

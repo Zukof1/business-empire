@@ -23,6 +23,10 @@ const ui = {
     tenantHomeId: null, // the home whose applicants are on show
     perksOpen: false, // the perk shop, a screen under Stats
     goalKey: null, // which goal card is drawn
+    todayCardKey: null,
+    todayKey: null, // what the Today screen was drawn from
+    badgesOpen: false, // the achievements list, a screen under Stats
+    badgesKey: null,
 
     init() {
         this.cacheElements();
@@ -47,10 +51,11 @@ const ui = {
             'auctionSection', 'browseAuctionsBtn', 'browseAuctionsLabel', 'auctionResultsList',
             'stockListContainer', 'portfolioValueDisplay',
             'statRank', 'statTotalEarnings', 'statTotalClicks',
-            'rankProgressBar', 'rankProgressText', 'prestigeBtn', 'prestigeInfo', 'hardResetBtn', 'taxBtn',
+            'rankProgressBar', 'rankProgressText', 'prestigeBtn', 'prestigeInfo', 'hardResetBtn', 'taxBtn', 'soundBtn',
             'backupCopyBtn', 'backupRestoreBtn', 'backupModal', 'backupTitle', 'backupHint', 'backupCode',
             'backupError', 'backupCancel', 'backupNext',
-            'goalCard', 'profileHome', 'perkScreen', 'perkShopBtn', 'prestigeLoses', 'awayNote'
+            'goalCard', 'profileHome', 'perkScreen', 'perkShopBtn', 'prestigeLoses', 'awayNote',
+            'todayCard', 'badgesBtn', 'badgeScreen'
         ];
         this.elements = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
         this.elements.behindDialog = document.querySelectorAll('#app > header, #app > main, #app > footer, #awayModal');
@@ -85,7 +90,10 @@ const ui = {
         el.backupCancel?.addEventListener('click', () => this.closeBackup());
         el.prestigeBtn?.addEventListener('click', () => l.prestige());
         el.taxBtn?.addEventListener('click', () => l.toggleTaxes());
+        el.soundBtn?.addEventListener('click', () => window.sound?.toggle());
         el.perkShopBtn?.addEventListener('click', () => this.showPerks());
+        el.badgesBtn?.addEventListener('click', () => this.showBadges());
+        el.todayCard?.addEventListener('click', () => this.showBusiness('today'));
 
         el.btnHeaderBack?.addEventListener('click', () => this.goBack());
         el.startBusinessBtn?.addEventListener('click', () => this.showBusiness('start'));
@@ -125,8 +133,10 @@ const ui = {
         el.btnHeaderBack?.classList.add('hidden');
         if (el.headerTitle) el.headerTitle.innerText = SCREEN_TITLES[tabId] || SCREEN_TITLES.vault;
         this.perksOpen = false;
+        this.badgesOpen = false;
         el.profileHome?.classList.remove('hidden');
         el.perkScreen?.classList.add('hidden');
+        el.badgeScreen?.classList.add('hidden');
 
         this.updateDealerBadge();
 
@@ -599,16 +609,201 @@ const ui = {
         if (bar) bar.style.width = `${Math.round(goal.have / goal.target * 100)}%`;
     },
 
-    showPerks() {
+    // A screen that opens from Stats, with a back button
+    openStatsScreen(panel, title) {
         const el = this.elements;
-        this.perksOpen = true;
         el.profileHome?.classList.add('hidden');
-        el.perkScreen?.classList.remove('hidden');
+        panel?.classList.remove('hidden');
         el.app?.classList.add('playing');
         el.btnHeaderBack?.classList.remove('hidden');
-        if (el.headerTitle) el.headerTitle.innerText = 'Perks';
-        this.renderPerks();
+        if (el.headerTitle) el.headerTitle.innerText = title;
         if (el.profileView) el.profileView.scrollTop = 0;
+    },
+
+    showPerks() {
+        this.perksOpen = true;
+        this.openStatsScreen(this.elements.perkScreen, 'Perks');
+        this.renderPerks();
+    },
+
+    // ---- Achievements ----
+
+    showBadges() {
+        this.badgesOpen = true;
+        this.openStatsScreen(this.elements.badgeScreen, 'Achievements');
+        this.renderBadges();
+    },
+
+    getBadgeProgress(badge) {
+        const show = value => (badge.money ? this.formatMoney(value) : Math.floor(value).toLocaleString('en-US'));
+        return `${show(badge.have)} of ${show(badge.target)}`;
+    },
+
+    getBadgesKey(badges) {
+        return badges.map(b => `${b.met}${b.claimed}`).join();
+    },
+
+    renderBadges() {
+        const screen = this.elements.badgeScreen;
+        if (!screen || !this.badgesOpen) return;
+        const badges = window.logic.getBadges();
+        this.badgesKey = this.getBadgesKey(badges);
+        // Rewards waiting come first, then what is still to do
+        const rank = b => (b.claimed ? 2 : b.met ? 0 : 1);
+
+        const cards = [...badges].sort((a, b) => rank(a) - rank(b)).map(b => {
+            let action = '';
+            if (b.claimed) action = '<span class="pill pill-owned">Earned</span>';
+            else if (b.met) action = `<button class="btn btn-yellow" onclick="window.logic.claimBadge('${b.id}')">1<small>star</small></button>`;
+            const progress = !b.met && b.target > 1
+                ? `<span id="badgeText-${b.id}" class="tag">${this.getBadgeProgress(b)}</span>` : '';
+            return `<article class="card row">
+                <span class="tile">${this.icon('trophy')}</span>
+                <div class="grow"><h3>${b.name}</h3><span class="muted">${b.detail}</span>${progress}</div>
+                ${action}
+            </article>`;
+        }).join('');
+
+        screen.innerHTML = `
+            <div class="card row between"><span class="muted">Earned</span>
+                <strong class="stat-figure">${badges.filter(b => b.met).length} of ${badges.length}</strong></div>
+            <p class="muted">Each one pays an Empire Star.</p>
+            ${cards}`;
+    },
+
+    // Rebuilt only when something is earned; the figures update where they are
+    syncBadges() {
+        if (!this.badgesOpen) return;
+        const badges = window.logic.getBadges();
+        if (this.getBadgesKey(badges) !== this.badgesKey) return this.renderBadges();
+        badges.forEach(b => {
+            const text = document.getElementById(`badgeText-${b.id}`);
+            if (text) text.innerText = this.getBadgeProgress(b);
+        });
+    },
+
+    // ---- Today ----
+
+    renderTodayCard() {
+        const card = this.elements.todayCard;
+        if (!card) return;
+        const daily = window.logic.checkDaily();
+        card.classList[daily ? 'remove' : 'add']('hidden');
+        if (!daily) return;
+
+        const done = daily.tasks.filter(t => t.claimed).length;
+        const ready = daily.tasks.filter(t => !t.claimed && window.logic.getTaskProgress(t).met).length;
+        const streak = window.logic.getStreak();
+        const key = `${done}/${daily.tasks.length} ${ready} ${streak}`;
+        if (key === this.todayCardKey) return;
+        this.todayCardKey = key;
+        card.innerHTML = `
+            <span class="tile">${this.icon('star')}</span>
+            <span class="grow"><strong>Today</strong>
+                <small>${done} of ${daily.tasks.length} tasks done</small>
+                <small class="${ready ? 'text-emerald-400' : ''}">${ready ? `${this.plural(ready, 'reward')} to claim` : `${streak} day streak`}</small></span>
+            ${this.icon('chevron')}`;
+    },
+
+    // Everything that changes which buttons the Today screen has
+    getTodayKey(daily) {
+        const l = window.logic;
+        const offer = l.getDealOffer();
+        const tasks = daily.tasks.map(t => `${t.id}${t.claimed}${l.getTaskProgress(t).met}`).join();
+        return [daily.day, tasks, l.getStreak(), offer && `${offer.kind}${offer.name}${offer.blocked}`].join('|');
+    },
+
+    getTaskText(task) {
+        const { have, target, met } = window.logic.getTaskProgress(task);
+        if (met) return 'Done';
+        if (task.id === 'earn') return `${this.formatMoney(have)} of ${this.formatMoney(target)}`;
+        return target > 1 ? `${have} of ${target}` : 'Not done yet';
+    },
+
+    getTaskPercent(task) {
+        const { have, target } = window.logic.getTaskProgress(task);
+        return `${Math.floor(have / target * 100)}%`;
+    },
+
+    getDealPhoto(offer) {
+        if (offer.kind === 'taxi') return this.getTaxiPhoto(window.logic.getTaxiType(offer.type));
+        if (offer.kind === 'home') return `Assets/${HOME_PHOTOS[offer.type]}.jpg`;
+        return this.getCarPhoto(offer);
+    },
+
+    renderDeal() {
+        const offer = window.logic.getDealOffer();
+        if (!offer) {
+            return `<div class="section-head"><h2>Today's deal</h2></div>
+                <div class="empty">${this.icon('star')}<strong>No deal yet</strong>
+                    <span>Deals start once you own a Car Dealership, Taxi Company or Rentals</span></div>`;
+        }
+        const photo = this.getDealPhoto(offer);
+        const bought = offer.blocked === 'Bought today';
+        const action = bought
+            ? '<p class="maxed">Bought today</p>'
+            : `<button id="btnDeal" class="btn btn-yellow btn-big wide" onclick="window.logic.buyDeal()"
+                    ${offer.blocked || window.state.balance < offer.price ? 'disabled' : ''}>${offer.blocked || `Buy for ${this.formatMoney(offer.price)}`}</button>`;
+        return `
+            <div class="section-head"><h2>Today's deal</h2><span class="tag">${Math.round(offer.discount * 100)}% off</span></div>
+            <article class="card car">
+                ${photo ? `<img class="car-photo" src="${photo}" alt="${offer.name}" width="640" height="429">` : ''}
+                <div class="row"><div class="grow"><h3>${offer.name}</h3></div>${offer.tier ? this.renderTierBadge(offer) : ''}</div>
+                <p class="row between"><span class="muted">Usual price</span><strong id="dealUsual">${this.formatMoney(offer.usual)}</strong></p>
+                ${action}
+            </article>`;
+    },
+
+    renderTodayScreen() {
+        const l = window.logic;
+        const daily = l.checkDaily();
+        if (!daily) return this.renderStartScreen();
+        this.todayKey = this.getTodayKey(daily);
+        const streak = l.getStreak();
+        const next = l.getNextStreakReward();
+        const reward = this.formatMoney(l.getTaskReward());
+
+        const tasks = daily.tasks.map((task, i) => {
+            const { met } = l.getTaskProgress(task);
+            let action = '<span class="pill pill-owned">Done</span>';
+            if (!task.claimed) {
+                action = `<button class="btn ${met ? 'btn-yellow' : ''}" onclick="window.logic.claimTask(${i})"
+                    ${met ? '' : 'disabled'}>${met ? 'Claim' : 'Not yet'}</button>`;
+            }
+            return `<article class="card stack">
+                <div class="row"><div class="grow"><h3>${l.getTaskName(task.id)}</h3>
+                    ${task.claimed ? '' : `<span id="taskReward-${i}" class="muted">Reward ${reward}</span>`}</div>${action}</div>
+                <div class="meter"><div id="taskBar-${i}" style="width: ${this.getTaskPercent(task)}"></div></div>
+                <span id="taskText-${i}" class="muted">${this.getTaskText(task)}</span>
+            </article>`;
+        }).join('');
+
+        return `
+            <div class="card row between">
+                <div><span class="muted">Streak</span><strong class="stat-figure">${this.plural(streak, 'day')}</strong></div>
+                <span class="muted">${next.stars} stars on day ${next.day}</span>
+            </div>
+            ${tasks}
+            ${daily.tasks.every(t => t.claimed) ? '<p class="maxed">All done. Come back tomorrow.</p>' : ''}
+            ${this.renderDeal()}`;
+    },
+
+    syncTodayScreen(setText, setDisabled) {
+        const l = window.logic;
+        const daily = l.checkDaily();
+        if (!daily || this.getTodayKey(daily) !== this.todayKey) return this.renderBusinesses();
+        const reward = `Reward ${this.formatMoney(l.getTaskReward())}`;
+        daily.tasks.forEach((task, i) => {
+            setText(`taskReward-${i}`, reward);
+            setText(`taskText-${i}`, this.getTaskText(task));
+            const bar = document.getElementById(`taskBar-${i}`);
+            if (bar) bar.style.width = this.getTaskPercent(task);
+        });
+        const offer = l.getDealOffer();
+        if (!offer || offer.blocked === 'Bought today') return;
+        setText('dealUsual', this.formatMoney(offer.usual)); // home prices move during the day
+        setText('btnDeal', offer.blocked || `Buy for ${this.formatMoney(offer.price)}`);
+        setDisabled('btnDeal', !!offer.blocked || window.state.balance < offer.price);
     },
 
     closePerks() {
@@ -665,6 +860,7 @@ const ui = {
         if (screen === 'dealer') return 'Car Dealership';
         if (screen === 'rentals') return 'Rentals'; // short enough for a small phone
         if (screen === 'tenants') return 'Tenants';
+        if (screen === 'today') return 'Today';
         return window.BUSINESS_DATA.find(b => b.id === screen).name;
     },
 
@@ -798,6 +994,7 @@ const ui = {
         else if (screen === 'taxi') el.businessDetail.innerHTML = this.renderTaxiScreen();
         else if (screen === 'rentals') el.businessDetail.innerHTML = this.renderRentalScreen();
         else if (screen === 'tenants') el.businessDetail.innerHTML = this.renderTenantScreen();
+        else if (screen === 'today') el.businessDetail.innerHTML = this.renderTodayScreen();
         else el.businessDetail.innerHTML = this.renderBusinessScreen(screen);
     },
 
@@ -1020,7 +1217,7 @@ const ui = {
                 ${this.renderHomePhoto(type)}
                 <div class="row">
                     <div class="grow"><h3>${type.name}</h3></div>
-                    <span class="figure">+${this.formatMoney(type.rent * l.getPrestigeMultiplier())}<small>/s</small></span>
+                    <span class="figure">+${this.formatMoney(type.rent * l.getPrestigeMultiplier() * (1 + l.getSetBonus('Homes')))}<small>/s</small></span>
                 </div>
                 <p class="row between"><span class="muted">Repairs</span><strong>${type.repairs}</strong></p>
                 <button id="buyHome-${type.id}" class="btn btn-yellow btn-big wide" onclick="window.logic.buyHome('${type.id}')"
@@ -1169,6 +1366,11 @@ const ui = {
             return;
         }
 
+        if (this.businessScreen === 'today') {
+            this.syncTodayScreen(setText, setDisabled);
+            return;
+        }
+
         if (this.businessScreen === 'rentals') {
             this.syncRentalScreen(setText, setDisabled);
             return;
@@ -1235,6 +1437,17 @@ const ui = {
         return `<img ${className ? `class="${className}"` : ''} src="${this.getLifestylePhoto(item)}" alt="${item.name}" width="640" height="429" loading="lazy" decoding="async">`;
     },
 
+    renderSetBonus(type) {
+        const items = window.LIFESTYLE_ITEMS.filter(item => item.type === type);
+        const have = items.filter(item => window.state.lifestyle?.[item.id]).length;
+        const active = window.logic.hasLifestyleSet(type);
+        return `<div class="card row">
+            <span class="tile">${this.icon('star')}</span>
+            <div class="grow"><h3>Set bonus</h3><span class="muted">${window.LIFESTYLE_SETS[type].text}</span></div>
+            <span class="tag">${active ? 'Active' : `${have} of ${items.length}`}</span>
+        </div>`;
+    },
+
     renderLifestyle() {
         const el = this.elements;
         if (!el.lifestyleContent) return;
@@ -1246,6 +1459,7 @@ const ui = {
         const shop = [...new Set(window.LIFESTYLE_ITEMS.map(item => item.type))].map(type => `
             <section class="stack">
                 <div class="section-head"><h2>${type}</h2></div>
+                ${this.renderSetBonus(type)}
                 ${window.LIFESTYLE_ITEMS.filter(item => item.type === type).map(item => {
                     const have = owned[item.id] || 0;
                     const action = have && !item.repeatable
@@ -1279,6 +1493,13 @@ const ui = {
             ${shop}`;
     },
 
+    renderSwitch(button, on) {
+        if (!button) return;
+        button.innerText = on ? 'On' : 'Off';
+        button.classList[on ? 'add' : 'remove']('btn-yellow');
+        button.setAttribute('aria-pressed', on);
+    },
+
     renderProfile() {
         const el = this.elements;
         if (!el.statRank) return;
@@ -1296,14 +1517,16 @@ const ui = {
             el.rankProgressText.innerText = next ? `${this.formatMoney(remaining)} to ${next}` : 'Top rank reached';
         }
 
-        if (el.taxBtn) {
-            const on = window.logic.taxesOn();
-            el.taxBtn.innerText = on ? 'On' : 'Off';
-            el.taxBtn.classList[on ? 'add' : 'remove']('btn-yellow');
-            el.taxBtn.setAttribute('aria-pressed', on);
-        }
+        this.renderSwitch(el.taxBtn, window.logic.taxesOn());
+        if (window.sound) this.renderSwitch(el.soundBtn, window.sound.isOn());
 
         if (el.perkShopBtn) el.perkShopBtn.innerText = `Perk shop (${this.plural(window.logic.getStars(), 'star')})`;
+        if (el.badgesBtn) {
+            const badges = window.logic.getBadges();
+            const ready = badges.filter(b => b.met && !b.claimed).length;
+            el.badgesBtn.innerText = ready ? `Achievements: ${ready} to claim`
+                : `Achievements: ${badges.filter(b => b.met).length} of ${badges.length}`;
+        }
 
         if (el.prestigeBtn) {
             const remaining = window.logic.getPrestigeRemaining();
@@ -1365,6 +1588,7 @@ const ui = {
 
         if (window.state.activeTab === 'vault') {
             this.renderGoal();
+            this.renderTodayCard();
             const businesses = Array.isArray(window.state.businesses) ? window.state.businesses : [];
             businesses.forEach((biz, idx) => {
                 markShort(byId(`bizUpgradeBtn-${idx}`), window.state.balance < l.getBusinessUpgradeCost(biz));
@@ -1422,7 +1646,10 @@ const ui = {
         }
 
         // Earnings can arrive while the Stats screen is open
-        if (window.state.activeTab === 'profile') this.renderProfile();
+        if (window.state.activeTab === 'profile') {
+            this.renderProfile();
+            this.syncBadges();
+        }
 
         const clickValue = l.getClickValue();
         if (el.clickValueDisplay) el.clickValueDisplay.innerText = `+${this.formatMoney(clickValue)}`;
@@ -1452,6 +1679,7 @@ const ui = {
     },
 
     showToast(message, tone = 'bad') {
+        if (tone !== 'good') window.sound?.play('alert');
         const container = this.elements.toastContainer;
         if (!container) return;
         const toast = document.createElement('div');

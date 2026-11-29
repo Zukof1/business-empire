@@ -250,9 +250,12 @@ test('a good code asks before replacing the game', () => {
     assert.match(t.el.confirmMessage.innerText, /\$214\.5k/);
     assert.match(t.el.confirmYes.className, /btn-red/);
 
+    // The game being played may already have saved itself; declining must leave that alone
+    const stored = JSON.stringify(t.game.saved());
     t.ui.answer(false);
     assert.strictEqual(t.game.window.state.balance, 214500);
-    assert.strictEqual(t.game.saved(), null);
+    assert.strictEqual(JSON.stringify(t.game.saved()), stored);
+    assert.notStrictEqual(t.game.saved()?.balance, 3);
 
     t.ui.openBackup('restore');
     t.el.backupCode.value = encode({ balance: 3, businesses: [], logs: [], portfolio: {} });

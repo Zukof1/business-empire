@@ -35,6 +35,15 @@
     S.lifetimeEarnings = 987654321;
     S.stars = 987;
     S.perks = { fifthHome: 1, brand: 24 };
+    // Today with long names and large figures, one task ready, and an achievement to claim
+    S.daily = { day: L.today(), streak: 128, doneDay: L.today() - 1, best: 128, dealBought: false,
+        deal: { kind: 'car', tier: 'classic', name: '1967 Fastback', icon: '', value: 49999 },
+        tasks: [
+            { id: 'earn', progress: 0, target: 987654321, base: -123456789, claimed: false },
+            { id: 'shareProfit', progress: 1, target: 1, base: 0, claimed: false },
+            { id: 'collect', progress: 2, target: 5, base: 0, claimed: false }
+        ] };
+    S.badges = { villa: 'met', classic: 'claimed' };
     S.garageSlots = 3;
     S.dealerCars = [
         { tier: 'classic', name: '1955 Roadster', icon: '🚘', value: 48000, buyPrice: 43200, status: 'ready' },
@@ -86,6 +95,9 @@
         checkScreen(`${name} business`, view('vault'));
         if (!document.getElementById('businessDetail').innerText.trim()) problems.push(`${name} business: nothing shown`);
     });
+    U.showBusiness('today');
+    checkScreen('today business', view('vault'));
+    if (!document.getElementById('businessDetail').innerText.includes('1967 Fastback')) problems.push('today: no deal shown');
     U.showTenants(3);
     checkScreen('tenants business', view('vault'));
     if (!document.getElementById('businessDetail').innerText.includes('Choose Sam')) problems.push('tenants: no applicants shown');
@@ -96,6 +108,10 @@
     U.switchTab('lifestyle'); checkScreen('lifestyle', view('lifestyle'));
     U.switchTab('invest'); checkScreen('trade', view('invest'));
     U.switchTab('profile'); checkScreen('stats', view('profile'));
+    U.showBadges();
+    checkScreen('achievements', view('profile'));
+    if (!document.getElementById('badgeScreen').innerText.includes('Landlord')) problems.push('achievements: nothing shown');
+    U.goBack();
     U.showPerks();
     checkScreen('perk shop', view('profile'));
     if (!document.getElementById('perkScreen').innerText.includes('Brand power')) problems.push('perk shop: nothing shown');

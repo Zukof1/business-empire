@@ -201,7 +201,7 @@ const logic = {
 
     getPrestigeMultiplier() {
         const count = window.state.prestigeCount || 0;
-        return 1 + (count * 0.10) + this.getPerkValue('brand'); // +10% per prestige
+        return 1 + (count * 0.10) + this.getPerkValue('brand') + this.getSetBonus('Experiences'); // +10% per prestige
     },
 
     // ---- Goals ----
@@ -226,6 +226,7 @@ const logic = {
         if (!goal || !goal.met) return;
         window.state.goalsClaimed = goal.number;
         window.state.goalMet = false;
+        window.sound?.play('goal');
         if (goal.stars) window.state.stars = this.getStars() + goal.stars;
         if (goal.cash) this.addMoney(goal.cash);
         this.logEvent(`Goal done: ${goal.name}`, "text-emerald-400");
@@ -293,6 +294,7 @@ const logic = {
         const cost = this.getPerkCost(id);
         if (cost === null || this.getStars() < cost) return;
         window.state.stars = this.getStars() - cost;
+        window.sound?.play('goal');
         window.state.perks = { ...window.state.perks, [id]: this.getPerkLevel(id) + 1 };
         this.logEvent(`Bought the ${this.getPerk(id).name} perk`, "text-amber-400");
         window.saveGame();
@@ -307,7 +309,7 @@ const logic = {
     },
 
     getAwayRate() {
-        return this.getPerkValue('nightManager');
+        return this.getPerkValue('nightManager') + this.getSetBonus('Toys');
     },
 
     getMaxTaxiSpaces() {
@@ -320,7 +322,8 @@ const logic = {
 
     // The earning rate already includes the prestige bonus
     getClickValue() {
-        return this.getPrestigeMultiplier() + this.getPassiveIncome() * this.getPerkValue('goldenTouch');
+        const tap = this.getPrestigeMultiplier() + this.getPassiveIncome() * this.getPerkValue('goldenTouch');
+        return tap * (1 + this.getSetBonus('Style'));
     },
 
     getBusinessCost(id) {
@@ -414,6 +417,7 @@ const logic = {
             window.state.balance -= cost;
             b.level = (b.level || 1) + 1;
             b.incomePerHour = this.getBusinessIncome(b);
+            if (b.id === 'retail') this.countToday('upgrade');
             
             const bData = BUSINESS_DATA.find(x => x.id === b.id);
             this.logEvent(`Upgraded ${bData.name} to Level ${b.level}`, "text-amber-400");
@@ -433,6 +437,8 @@ const logic = {
         if (b && (b.accumulated || 0) > 0) {
             const amount = b.accumulated;
             b.accumulated = 0;
+            window.sound?.play('cash');
+            this.countToday('collect');
             this.addMoney(amount);
             
             const bData = BUSINESS_DATA.find(x => x.id === b.id);
@@ -514,7 +520,9 @@ const logic = {
         const away = window.state.away;
         if (!away) return;
         window.state.away = null;
+        window.sound?.play('cash');
         this.addMoney(away.amount);
+        window.state.daily?.tasks.forEach(t => { if (t.id === 'earn') t.base += away.amount; });
         this.logEvent(`Collected ${this.money(away.amount)} earned while away`, "text-emerald-400");
         if (window.ui) {
             window.ui.triggerBalancePulse('green');
@@ -534,6 +542,8 @@ const logic = {
         });
 
         if (totalCollected > 0) {
+            window.sound?.play('cash');
+            this.countToday('collect');
             this.addMoney(totalCollected);
             const bData = BUSINESS_DATA.find(x => x.id === id);
             const name = bData ? bData.name : 'Business';
@@ -558,6 +568,8 @@ const logic = {
         });
 
         if (totalCollected > 0) {
+            window.sound?.play('cash');
+            this.countToday('collect');
             this.addMoney(totalCollected);
             this.logEvent(`Collected ${this.money(totalCollected)} from All Portfolios`, "text-emerald-400");
             if (window.ui) {
@@ -662,6 +674,7 @@ const logic = {
         if (sellAmount > port.shares) sellAmount = port.shares;
 
         const returns = price * sellAmount;
+        window.sound?.play('cash');
 
         // Add money to balance
         window.state.balance += returns;
@@ -669,7 +682,10 @@ const logic = {
         // Calculate average price before selling to correctly adjust totalSpent
         const avgPrice = port.totalSpent / port.shares;
 
-        this.recordTradeProfit(returns - avgPrice * sellAmount);
+        const profit = returns - avgPrice * sellAmount;
+        this.recordTradeProfit(profit);
+        window.state.shareProfit = (window.state.shareProfit || 0) + profit;
+        if (profit > 0.005) this.countToday('shareProfit'); // not a rounding crumb
 
         // Decrement shares
         port.shares -= sellAmount;
@@ -688,7 +704,10 @@ const logic = {
     doWork(e) {
         const yieldVal = this.getClickValue();
         this.addMoney(yieldVal);
+        window.state.allTaps = this.getAllTaps() + 1; // before this run's count rises
         window.state.totalClicks++;
+        this.countToday('tap');
+        window.sound?.play('tap');
 
         if (window.ui) {
             window.ui.triggerBalancePulse('green');
@@ -761,6 +780,8 @@ const logic = {
             // Counted before the Prestige number rises and the earnings are cleared
             window.state.stars = this.getStars() + this.getStarsForRestart();
             window.state.pastEarnings = this.getPastEarnings() + window.state.lifetimeEarnings;
+            window.state.allTaps = this.getAllTaps();
+            window.state.shareProfit = 0;
             window.state.prestigeCount = (window.state.prestigeCount || 0) + 1;
             window.state.balance = this.getPerkValue('headStart');
             window.state.businesses = [];
@@ -1007,22 +1028,27 @@ const logic = {
             window.state.balance -= car.price;
             this.logEvent(`Bought ${car.name} for $${car.price.toLocaleString()}`, "text-amber-400");
 
-            window.state.dealerCars.push({
-                tier: car.tier,
-                name: car.name,
-                icon: car.icon,
-                value: car.value,
-                buyPrice: car.price,
-                totalRestoreTimeMs: RESTORE_TIME_MS,
-                restoreEndTime: Date.now() + RESTORE_TIME_MS,
-                status: 'restoring',
-                hasHiddenFault: car.hasHiddenFault
-            });
+            window.state.dealerCars.push(this.makeDealerCar(car));
 
             // Remove car from auction list
             window.state.auctionCars.splice(index, 1);
             this.refreshDealership();
         }
+    },
+
+    // A car just bought, going into the garage to be restored
+    makeDealerCar(car) {
+        return {
+            tier: car.tier,
+            name: car.name,
+            icon: car.icon,
+            value: car.value,
+            buyPrice: car.price,
+            totalRestoreTimeMs: RESTORE_TIME_MS,
+            restoreEndTime: Date.now() + RESTORE_TIME_MS,
+            status: 'restoring',
+            hasHiddenFault: car.hasHiddenFault
+        };
     },
 
     payForRepair(index) {
@@ -1052,8 +1078,12 @@ const logic = {
         if (car.status === 'ready') {
             const price = this.getSalePrice(car);
             window.state.balance += price;
+            window.sound?.play('cash');
             this.recordTradeProfit(price - (car.buyPrice ?? this.getCarValue(car)) - (car.repairPaid || 0));
             window.state.carsSold = (window.state.carsSold || 0) + 1;
+            if (car.tier === 'classic') window.state.classicsSold = (window.state.classicsSold || 0) + 1;
+            if (this.getDemand(car) >= 1.2) window.state.hotSales = (window.state.hotSales || 0) + 1;
+            this.countToday('carSale');
             this.logEvent(`Sold ${car.name} for $${price.toLocaleString()}`, "text-emerald-400");
 
             window.state.dealerCars.splice(index, 1);
@@ -1108,9 +1138,14 @@ const logic = {
         const type = this.getTaxiType(typeId);
         if (!taxi || !type || taxi.cars.length >= taxi.spaces || !this.spend(type.price)) return;
 
-        taxi.cars.push({ id: taxi.nextId++, type: type.id, km: 0, broken: false });
+        this.addTaxi(type.id);
         this.logEvent(`Bought a ${type.name} taxi`, "text-amber-400");
         this.refreshBusinessScreen();
+    },
+
+    addTaxi(typeId) {
+        const taxi = window.state.taxi;
+        taxi.cars.push({ id: taxi.nextId++, type: typeId, km: 0, broken: false });
     },
 
     // Runs with the capped frame time, so time away never counts
@@ -1166,6 +1201,7 @@ const logic = {
         const car = this.getTaxiCar(id);
         if (!car || !car.broken || !this.spend(this.getTaxiRepairCost(car))) return;
         car.broken = false;
+        this.countToday('taxiRepair');
         this.logEvent(`Repaired your ${this.getTaxiType(car.type).name}`, "text-emerald-400");
         this.refreshBusinessScreen();
     },
@@ -1191,6 +1227,7 @@ const logic = {
             const value = this.getTaxiSellValue(current);
             window.state.taxi.cars = window.state.taxi.cars.filter(c => c.id !== id);
             window.state.balance += value;
+            window.sound?.play('cash');
             this.logEvent(`Sold your ${type.name} for ${this.money(value)}`, "text-emerald-400");
             this.refreshBusinessScreen();
         });
@@ -1233,6 +1270,8 @@ const logic = {
         if (!taxi || !(taxi.fares > 0)) return;
         const amount = taxi.fares;
         taxi.fares = 0;
+        window.sound?.play('cash');
+        this.countToday('collect');
         this.addMoney(amount);
         this.logEvent(`Collected ${this.money(amount)} in taxi fares`, "text-emerald-400");
         if (window.ui) {
@@ -1293,12 +1332,18 @@ const logic = {
         if (!rentals || !this.getHomeType(typeId) || rentals.homes.length >= this.getMaxHomes()) return;
         if (!this.spend(this.getHomePrice(typeId))) return;
 
+        this.addHome(typeId);
+        this.logEvent(`Bought a ${this.getHomeType(typeId).name}`, "text-amber-400");
+        this.refreshBusinessScreen();
+    },
+
+    // A new home has applicants ready at once
+    addHome(typeId) {
+        const rentals = window.state.rentals;
         rentals.homes.push({
             id: rentals.nextId++, type: typeId, condition: 100, rentLevel: 'fair',
             tenant: null, late: false, minuteMs: 0, applicants: this.makeApplicants(), waitUntil: null
         });
-        this.logEvent(`Bought a ${this.getHomeType(typeId).name}`, "text-amber-400");
-        this.refreshBusinessScreen();
     },
 
     // Different people of different types
@@ -1316,6 +1361,7 @@ const logic = {
 
         home.tenant = { name: applicant.name, type: applicant.type };
         home.applicants = null;
+        this.countToday('moveIn');
         home.minuteMs = 0;
         home.late = Math.random() < this.getTenantType(applicant.type).lateChance;
         this.logEvent(`${applicant.name} moved into your ${this.getHomeType(home.type).name}`, "text-emerald-400");
@@ -1338,7 +1384,7 @@ const logic = {
     // Rent a second from this kind of tenant, when they are paying
     getRentFor(home, tenantTypeId, levelPay = this.getRentLevel(home.rentLevel).pay) {
         return this.getHomeType(home.type).rent * this.getTenantType(tenantTypeId).pay * levelPay
-            * this.getConditionFactor(home) * this.getPrestigeMultiplier();
+            * this.getConditionFactor(home) * this.getPrestigeMultiplier() * (1 + this.getSetBonus('Homes'));
     },
 
     getHomeRate(home) {
@@ -1457,6 +1503,8 @@ const logic = {
         if (!rentals || !(rentals.rent > 0)) return;
         const amount = rentals.rent;
         rentals.rent = 0;
+        window.sound?.play('cash');
+        this.countToday('collect');
         this.addMoney(amount);
         this.logEvent(`Collected ${this.money(amount)} in rent`, "text-emerald-400");
         if (window.ui) {
@@ -1516,6 +1564,7 @@ const logic = {
             window.state.rentals.homes = window.state.rentals.homes.filter(h => h.id !== id);
             // Not counted as earnings, so buying and selling cannot farm Prestige
             window.state.balance += value;
+            window.sound?.play('cash');
             this.logEvent(`Sold your ${name} for ${this.money(value)}`, "text-emerald-400");
             this.refreshBusinessScreen();
         });
@@ -1627,6 +1676,8 @@ const logic = {
             this.processTaxi(deltaTime);
             this.processRentals(deltaTime);
             this.checkGoal();
+            this.checkDaily();
+            this.checkBadges();
 
             // Sync visual progress bars for businesses that produce income
             const incomePerSecond = this.getPassiveIncome();

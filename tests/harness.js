@@ -46,7 +46,9 @@ function createGame({ storage = new Map(), files = ['state.js', 'logic.js'] } = 
     };
     context.window = context;
     vm.createContext(context);
-    for (const file of files) {
+    // daily.js adds to the rules in logic.js, so the two always go together
+    const wanted = files.flatMap(file => (file === 'logic.js' && !files.includes('daily.js') ? [file, 'daily.js'] : [file]));
+    for (const file of wanted) {
         vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file });
     }
 
